@@ -87,6 +87,8 @@ components:
       type: object
       required: [host, verdict, score, quantum_safe_key_exchange, findings, unknowns]
       properties:
+        scan_id: { type: string, format: uuid }
+        status: { type: string, enum: [queued, running, complete, failed] }
         host: { type: string }
         verdict: { type: string }
         score: { type: integer, minimum: 0, maximum: 100 }

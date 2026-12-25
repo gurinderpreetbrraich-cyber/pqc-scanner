@@ -1,0 +1,301 @@
+// Package httpapi exposes the scanner over HTTP, implementing
+// packages/contracts/openapi.yaml. Storage is in-memory for now; the Store
+// interface is the seam where Postgres lands next.
+package httpapi
+
+import (
+	"context"
+	"crypto/rand"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"log/slog"
+	"net"
+	"net/http"
+	"regexp"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/gurinderpreet/pqc-scanner/internal/scan"
+)
+
+type Status string
+
+const (
+	StatusQueued   Status = "queued"
+	StatusRunning  Status = "running"
+	StatusComplete Status = "complete"
+	StatusFailed   Status = "failed"
+)
+
+type Record struct {
+	ID        string       `json:"scan_id"`
+	Status    Status       `json:"status"`
+	Host      string       `json:"host"`
+	CreatedAt time.Time    `json:"created_at"`
+	Report    *scan.Report `json:"report,omitempty"`
+	Error     string       `json:"error,omitempty"`
+}
+
+type Store interface {
+	Create(rec *Record) error
+	Get(id string) (*Record, bool)
+	Update(id string, fn func(*Record))
+}
+
+type MemoryStore struct {
+	mu sync.RWMutex
+	m  map[string]*Record
+}
+
+func NewMemoryStore() *MemoryStore { return &MemoryStore{m: map[string]*Record{}} }
+
+func (s *MemoryStore) Create(rec *Record) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if _, exists := s.m[rec.ID]; exists {
+		return errors.New("scan id already exists")
+	}
+	cp := *rec
+	s.m[rec.ID] = &cp
+	return nil
+}
+
+func (s *MemoryStore) Get(id string) (*Record, bool) {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	rec, ok := s.m[id]
+	if !ok {
+		return nil, false
+	}
+	cp := *rec
+	return &cp, true
+}
+
+func (s *MemoryStore) Update(id string, fn func(*Record)) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if rec, ok := s.m[id]; ok {
+		fn(rec)
+	}
+}
+
+// Scanner is injectable for tests.
+type Scanner func(ctx context.Context, host, port string) (*scan.Report, error)
+
+type Server struct {
+	Store        Store
+	Scan         Scanner
+	AllowedOrigins []string
+	// Rate limit: max scans per IP per window.
+	RateLimit  int
+	RateWindow time.Duration
+
+	mu     sync.Mutex
+	hits   map[string][]time.Time
+	logger *slog.Logger
+}
+
+func New(store Store, scanner Scanner) *Server {
+	return &Server{
+		Store:          store,
+		Scan:           scanner,
+		AllowedOrigins: []string{"http://localhost:3000"},
+		RateLimit:      10,
+		RateWindow:     time.Hour,
+		hits:           map[string][]time.Time{},
+		logger:         slog.Default(),
+	}
+}
+
+func (s *Server) Handler() http.Handler {
+	mux := http.NewServeMux()
+	mux.HandleFunc("GET /healthz", s.healthz)
+	mux.HandleFunc("POST /v1/scans", s.createScan)
+	mux.HandleFunc("GET /v1/scans/{scanId}", s.getScan)
+	return s.cors(mux)
+}
+
+func (s *Server) healthz(w http.ResponseWriter, _ *http.Request) {
+	writeJSON(w, http.StatusOK, map[string]string{"status": "ok"})
+}
+
+var hostRe = regexp.MustCompile(`^[a-zA-Z0-9]([a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?(\.[a-zA-Z0-9]([a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?)+$`)
+
+// ValidateHost accepts a public DNS hostname only: no scheme, path, port,
+// userinfo, or IP literals (the SSRF guard in scan is the second layer).
+func ValidateHost(host string) (string, error) {
+	host = strings.TrimSpace(strings.ToLower(host))
+	if host == "" || len(host) > 253 {
+		return "", errors.New("host is required and must be a domain like example.com")
+	}
+	if strings.ContainsAny(host, "/:@_ ") || strings.Contains(host, "..") {
+		return "", errors.New("host must be a bare domain like example.com (no scheme, path, or port)")
+	}
+	if ip := net.ParseIP(host); ip != nil {
+		return "", errors.New("IP addresses are not accepted; enter a domain name")
+	}
+	if !hostRe.MatchString(host) {
+		return "", errors.New("host must be a valid domain like example.com")
+	}
+	return host, nil
+}
+
+func (s *Server) createScan(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		Host string `json:"host"`
+		Port string `json:"port"`
+	}
+	dec := json.NewDecoder(http.MaxBytesReader(w, r.Body, 4096))
+	dec.DisallowUnknownFields()
+	if err := dec.Decode(&req); err != nil {
+		writeError(w, http.StatusBadRequest, "invalid JSON body")
+		return
+	}
+	host, err := ValidateHost(req.Host)
+	if err != nil {
+		writeError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	port := req.Port
+	if port == "" {
+		port = "443"
+	}
+	if port != "443" {
+		writeError(w, http.StatusBadRequest, "only port 443 is supported")
+		return
+	}
+	if !s.allow(clientIP(r)) {
+		writeError(w, http.StatusTooManyRequests, "rate limit exceeded; try again later")
+		return
+	}
+	id, err := newID()
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "could not create scan")
+		return
+	}
+	rec := &Record{ID: id, Status: StatusQueued, Host: host, CreatedAt: time.Now().UTC()}
+	if err := s.Store.Create(rec); err != nil {
+		writeError(w, http.StatusInternalServerError, "could not create scan")
+		return
+	}
+	go s.run(id, host, port)
+	writeJSON(w, http.StatusAccepted, map[string]any{"scan_id": id, "status": StatusQueued})
+}
+
+func (s *Server) run(id, host, port string) {
+	s.Store.Update(id, func(rec *Record) { rec.Status = StatusRunning })
+	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
+	defer cancel()
+	report, err := s.Scan(ctx, host, port)
+	s.Store.Update(id, func(rec *Record) {
+		if err != nil {
+			rec.Status = StatusFailed
+			rec.Error = "scan failed; the host may not accept TLS connections on port 443"
+			s.logger.Warn("scan failed", "scan_id", id, "host", host, "err", err)
+			return
+		}
+		rec.Status = StatusComplete
+		rec.Report = report
+	})
+}
+
+func (s *Server) getScan(w http.ResponseWriter, r *http.Request) {
+	rec, ok := s.Store.Get(r.PathValue("scanId"))
+	if !ok {
+		writeError(w, http.StatusNotFound, "scan not found")
+		return
+	}
+	switch rec.Status {
+	case StatusComplete:
+		// Contract shape: the report itself, plus status/scan_id for polling.
+		writeJSON(w, http.StatusOK, struct {
+			*scan.Report
+			ScanID string `json:"scan_id"`
+			Status Status `json:"status"`
+		}{rec.Report, rec.ID, rec.Status})
+	case StatusFailed:
+		writeJSON(w, http.StatusOK, map[string]any{
+			"scan_id": rec.ID, "status": rec.Status, "host": rec.Host, "error": rec.Error,
+		})
+	default:
+		writeJSON(w, http.StatusOK, map[string]any{
+			"scan_id": rec.ID, "status": rec.Status, "host": rec.Host,
+		})
+	}
+}
+
+func (s *Server) allow(ip string) bool {
+	if s.RateLimit <= 0 {
+		return true
+	}
+	now := time.Now()
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	cutoff := now.Add(-s.RateWindow)
+	kept := s.hits[ip][:0]
+	for _, t := range s.hits[ip] {
+		if t.After(cutoff) {
+			kept = append(kept, t)
+		}
+	}
+	if len(kept) >= s.RateLimit {
+		s.hits[ip] = kept
+		return false
+	}
+	s.hits[ip] = append(kept, now)
+	return true
+}
+
+func clientIP(r *http.Request) string {
+	host, _, err := net.SplitHostPort(r.RemoteAddr)
+	if err != nil {
+		return r.RemoteAddr
+	}
+	return host
+}
+
+func (s *Server) cors(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		origin := r.Header.Get("Origin")
+		for _, allowed := range s.AllowedOrigins {
+			if origin == allowed {
+				w.Header().Set("Access-Control-Allow-Origin", origin)
+				w.Header().Set("Vary", "Origin")
+				break
+			}
+		}
+		if r.Method == http.MethodOptions {
+			w.Header().Set("Access-Control-Allow-Methods", "GET, POST, OPTIONS")
+			w.Header().Set("Access-Control-Allow-Headers", "Content-Type")
+			w.WriteHeader(http.StatusNoContent)
+			return
+		}
+		next.ServeHTTP(w, r)
+	})
+}
+
+func newID() (string, error) {
+	var b [16]byte
+	if _, err := rand.Read(b[:]); err != nil {
+		return "", err
+	}
+	b[6] = (b[6] & 0x0f) | 0x40 // version 4
+	b[8] = (b[8] & 0x3f) | 0x80 // variant
+	return fmt.Sprintf("%s-%s-%s-%s-%s",
+		hex.EncodeToString(b[0:4]), hex.EncodeToString(b[4:6]),
+		hex.EncodeToString(b[6:8]), hex.EncodeToString(b[8:10]),
+		hex.EncodeToString(b[10:16])), nil
+}
+
+func writeJSON(w http.ResponseWriter, code int, v any) {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(code)
+	_ = json.NewEncoder(w).Encode(v)
+}
+
+func writeError(w http.ResponseWriter, code int, msg string) {
+	writeJSON(w, code, map[string]string{"error": msg})
+}
