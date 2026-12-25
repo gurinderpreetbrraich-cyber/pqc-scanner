@@ -59,6 +59,10 @@ export interface components {
             action?: string;
         };
         ScanReport: {
+            /** Format: uuid */
+            scan_id?: string;
+            /** @enum {string} */
+            status?: "queued" | "running" | "complete" | "failed";
             host: string;
             verdict: string;
             score: number;
