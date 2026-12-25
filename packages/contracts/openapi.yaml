@@ -1,0 +1,99 @@
+openapi: 3.1.0
+info:
+  title: PQC Readiness Scanner API
+  version: 0.1.0
+  description: >
+    Contract-first API. Change this file first, regenerate the TypeScript
+    client, then implement in Go. Evidence-first findings; unknowns explicit.
+paths:
+  /v1/scans:
+    post:
+      summary: Start a scan for a public host
+      operationId: createScan
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [host]
+              properties:
+                host: { type: string, example: cloudflare.com }
+                port: { type: string, example: "443" }
+      responses:
+        "202":
+          description: Scan accepted
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ScanAccepted"
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "429": { $ref: "#/components/responses/RateLimited" }
+  /v1/scans/{scanId}:
+    get:
+      summary: Get a scan report
+      operationId: getScan
+      parameters:
+        - name: scanId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        "200":
+          description: Scan report
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ScanReport"
+        "404": { $ref: "#/components/responses/NotFound" }
+components:
+  responses:
+    BadRequest:
+      description: Invalid request
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+    NotFound:
+      description: Not found
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+    RateLimited:
+      description: Rate limited
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+  schemas:
+    Error:
+      type: object
+      required: [error]
+      properties:
+        error: { type: string }
+    ScanAccepted:
+      type: object
+      required: [scan_id, status]
+      properties:
+        scan_id: { type: string, format: uuid }
+        status: { type: string, enum: [queued, running, complete, failed] }
+    Finding:
+      type: object
+      required: [severity, title, evidence]
+      properties:
+        severity: { type: string, enum: [good, info, hygiene, warning, critical] }
+        title: { type: string }
+        evidence: { type: string }
+        action: { type: string }
+    ScanReport:
+      type: object
+      required: [host, verdict, score, quantum_safe_key_exchange, findings, unknowns]
+      properties:
+        host: { type: string }
+        verdict: { type: string }
+        score: { type: integer, minimum: 0, maximum: 100 }
+        quantum_safe_key_exchange: { type: boolean }
+        findings:
+          type: array
+          items: { $ref: "#/components/schemas/Finding" }
+        unknowns:
+          type: array
+          items: { type: string }
