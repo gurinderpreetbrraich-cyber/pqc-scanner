@@ -78,6 +78,32 @@ paths:
                         verdict: { type: string }
         "400": { $ref: "#/components/responses/BadRequest" }
 
+  /v1/watches:
+    post:
+      summary: Subscribe to weekly re-scans (double opt-in)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [host, email]
+              properties:
+                host: { type: string }
+                email: { type: string, format: email }
+      responses:
+        "202":
+          description: Pending email confirmation
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status: { type: string }
+                  host: { type: string }
+                  message: { type: string }
+        "400": { $ref: "#/components/responses/BadRequest" }
+
 components:
   responses:
     BadRequest:

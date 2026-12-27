@@ -108,7 +108,14 @@ type Scanner func(ctx context.Context, host, port string) (*scan.Report, error)
 
 type Server struct {
 	Store        Store
+	Watches      WatchStore
 	Scan         Scanner
+	// Mailer sends alert/confirmation email; nil logs instead (dev).
+	Mailer func(to, subject, body string) error
+	// PublicBaseURL is this API's public origin (confirm links).
+	PublicBaseURL string
+	// WebBaseURL is the web app origin (report links).
+	WebBaseURL string
 	AllowedOrigins []string
 	// Rate limit: max scans per IP per window.
 	RateLimit  int
@@ -124,6 +131,8 @@ func New(store Store, scanner Scanner) *Server {
 		Store:          store,
 		Scan:           scanner,
 		AllowedOrigins: []string{"http://localhost:3000"},
+		PublicBaseURL:  "http://localhost:8080",
+		WebBaseURL:     "http://localhost:3000",
 		RateLimit:      10,
 		RateWindow:     time.Hour,
 		hits:           map[string][]time.Time{},
@@ -137,6 +146,9 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /v1/scans", s.createScan)
 	mux.HandleFunc("GET /v1/scans/{scanId}", s.getScan)
 	mux.HandleFunc("GET /v1/domains/{host}/scans", s.listDomainScans)
+	mux.HandleFunc("POST /v1/watches", s.createWatch)
+	mux.HandleFunc("GET /v1/watches/confirm", s.confirmWatch)
+	mux.HandleFunc("GET /v1/watches/unsubscribe", s.deleteWatch)
 	return s.cors(mux)
 }
 
@@ -408,4 +420,14 @@ func writeJSON(w http.ResponseWriter, code int, v any) {
 
 func writeError(w http.ResponseWriter, code int, msg string) {
 	writeJSON(w, code, map[string]string{"error": msg})
+}
+
+func (s *Server) sendMail(to, subject, body string) {
+	if s.Mailer == nil {
+		s.logger.Info("mail (no mailer configured)", "to", to, "subject", subject)
+		return
+	}
+	if err := s.Mailer(to, subject, body); err != nil {
+		s.logger.Error("send mail failed", "to", to, "err", err)
+	}
 }

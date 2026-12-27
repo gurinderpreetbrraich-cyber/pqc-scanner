@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { getScan, getDomainHistory, type ScanReport, type DomainHistory } from "@/lib/api";
 import { Report } from "@/components/report";
+import { WatchForm } from "@/components/watch-form";
 
 export function ScanPageClient({ scanId }: { scanId: string }) {
   const [report, setReport] = useState<ScanReport | null>(null);
@@ -73,6 +74,7 @@ export function ScanPageClient({ scanId }: { scanId: string }) {
         {report ? (
           <>
             <Report report={report} />
+            <WatchForm host={report.host} />
             {history && history.scans.length > 1 && (
               <section className="mt-12 print:hidden">
                 <h3 className="font-mono text-[11px] font-semibold uppercase tracking-[0.18em] text-zinc-500">
