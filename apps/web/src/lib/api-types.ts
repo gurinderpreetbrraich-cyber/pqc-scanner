@@ -69,6 +69,29 @@ export interface components {
             quantum_safe_key_exchange: boolean;
             findings: components["schemas"]["Finding"][];
             unknowns: string[];
+            /** Format: date-time */
+            scanned_at?: string;
+            probes?: {
+                name: string;
+                success: boolean;
+                version?: string;
+                cipher?: string;
+                error?: string;
+            }[];
+            certificate?: {
+                subject?: string;
+                issuer?: string;
+                dns_names?: string[];
+                /** Format: date-time */
+                not_after?: string;
+                days_to_expiry?: number;
+                public_key_algorithm?: string;
+                key_detail?: string;
+                signature_algorithm?: string;
+                chain_length?: number;
+                ocsp_stapled?: boolean;
+                sct_count?: number;
+            };
         };
     };
     responses: {
