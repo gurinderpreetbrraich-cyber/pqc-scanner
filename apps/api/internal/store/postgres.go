@@ -126,3 +126,33 @@ func (p *Postgres) Update(ctx context.Context, id string, fn func(*httpapi.Recor
 	}
 	return tx.Commit(ctx)
 }
+
+func (p *Postgres) ListByHost(ctx context.Context, host string, limit int) ([]*httpapi.Record, error) {
+	if limit <= 0 || limit > 200 {
+		limit = 50
+	}
+	rows, err := p.pool.Query(ctx,
+		`SELECT id::text, host, status, report, error, created_at
+		 FROM scans WHERE host=$1 ORDER BY created_at DESC LIMIT $2`, host, limit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []*httpapi.Record
+	for rows.Next() {
+		var rec httpapi.Record
+		var reportJSON []byte
+		if err := rows.Scan(&rec.ID, &rec.Host, &rec.Status, &reportJSON, &rec.Error, &rec.CreatedAt); err != nil {
+			return nil, err
+		}
+		if len(reportJSON) > 0 {
+			var rep scan.Report
+			if err := json.Unmarshal(reportJSON, &rep); err != nil {
+				return nil, fmt.Errorf("decode report: %w", err)
+			}
+			rec.Report = &rep
+		}
+		out = append(out, &rec)
+	}
+	return out, rows.Err()
+}

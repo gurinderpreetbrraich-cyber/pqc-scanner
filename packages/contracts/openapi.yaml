@@ -46,6 +46,38 @@ paths:
               schema:
                 $ref: "#/components/schemas/ScanReport"
         "404": { $ref: "#/components/responses/NotFound" }
+  /v1/domains/{host}/scans:
+    get:
+      summary: Scan history for a domain, newest first
+      parameters:
+        - name: host
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        "200":
+          description: History entries
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [host, scans]
+                properties:
+                  host: { type: string }
+                  scans:
+                    type: array
+                    items:
+                      type: object
+                      required: [scan_id, status, created_at]
+                      properties:
+                        scan_id: { type: string }
+                        status: { type: string }
+                        created_at: { type: string, format: date-time }
+                        score: { type: integer }
+                        quantum_safe_key_exchange: { type: boolean }
+                        verdict: { type: string }
+        "400": { $ref: "#/components/responses/BadRequest" }
+
 components:
   responses:
     BadRequest:
@@ -100,6 +132,14 @@ components:
           type: array
           items: { type: string }
         scanned_at: { type: string, format: date-time }
+        change:
+          type: object
+          properties:
+            previous_scan_id: { type: string }
+            previous_scanned_at: { type: string, format: date-time }
+            score_delta: { type: integer }
+            quantum_safe_change: { type: string, enum: [gained, lost, unchanged] }
+            regression: { type: boolean }
         probes:
           type: array
           items:

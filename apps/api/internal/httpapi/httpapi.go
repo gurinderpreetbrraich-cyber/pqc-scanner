@@ -14,6 +14,7 @@ import (
 	"net"
 	"net/http"
 	"regexp"
+	"sort"
 	"strings"
 	"sync"
 	"time"
@@ -43,6 +44,8 @@ type Store interface {
 	Create(ctx context.Context, rec *Record) error
 	Get(ctx context.Context, id string) (*Record, bool, error)
 	Update(ctx context.Context, id string, fn func(*Record)) error
+	// ListByHost returns records for host, newest first, capped at limit.
+	ListByHost(ctx context.Context, host string, limit int) ([]*Record, error)
 }
 
 type MemoryStore struct {
@@ -83,6 +86,23 @@ func (s *MemoryStore) Update(_ context.Context, id string, fn func(*Record)) err
 	return nil
 }
 
+func (s *MemoryStore) ListByHost(_ context.Context, host string, limit int) ([]*Record, error) {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	var out []*Record
+	for _, rec := range s.m {
+		if rec.Host == host {
+			cp := *rec
+			out = append(out, &cp)
+		}
+	}
+	sort.Slice(out, func(i, j int) bool { return out[i].CreatedAt.After(out[j].CreatedAt) })
+	if limit > 0 && len(out) > limit {
+		out = out[:limit]
+	}
+	return out, nil
+}
+
 // Scanner is injectable for tests.
 type Scanner func(ctx context.Context, host, port string) (*scan.Report, error)
 
@@ -116,6 +136,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /healthz", s.healthz)
 	mux.HandleFunc("POST /v1/scans", s.createScan)
 	mux.HandleFunc("GET /v1/scans/{scanId}", s.getScan)
+	mux.HandleFunc("GET /v1/domains/{host}/scans", s.listDomainScans)
 	return s.cors(mux)
 }
 
@@ -220,12 +241,14 @@ func (s *Server) getScan(w http.ResponseWriter, r *http.Request) {
 	}
 	switch rec.Status {
 	case StatusComplete:
-		// Contract shape: the report itself, plus status/scan_id for polling.
+		// Contract shape: the report itself, plus status/scan_id for polling
+		// and a change summary vs the previous complete scan of this host.
 		writeJSON(w, http.StatusOK, struct {
 			*scan.Report
-			ScanID string `json:"scan_id"`
-			Status Status `json:"status"`
-		}{rec.Report, rec.ID, rec.Status})
+			ScanID string  `json:"scan_id"`
+			Status Status  `json:"status"`
+			Change *Change `json:"change,omitempty"`
+		}{rec.Report, rec.ID, rec.Status, s.changeSince(r.Context(), rec)})
 	case StatusFailed:
 		writeJSON(w, http.StatusOK, map[string]any{
 			"scan_id": rec.ID, "status": rec.Status, "host": rec.Host, "error": rec.Error,
@@ -235,6 +258,83 @@ func (s *Server) getScan(w http.ResponseWriter, r *http.Request) {
 			"scan_id": rec.ID, "status": rec.Status, "host": rec.Host,
 		})
 	}
+}
+
+// Change summarises movement vs the previous complete scan of the host.
+type Change struct {
+	PreviousScanID     string    `json:"previous_scan_id"`
+	PreviousScannedAt  time.Time `json:"previous_scanned_at"`
+	ScoreDelta         int       `json:"score_delta"`
+	QuantumSafeChange  string    `json:"quantum_safe_change"` // gained|lost|unchanged
+	Regression         bool      `json:"regression"`
+}
+
+func (s *Server) changeSince(ctx context.Context, rec *Record) *Change {
+	history, err := s.Store.ListByHost(ctx, rec.Host, 50)
+	if err != nil {
+		s.logger.Warn("history lookup failed", "err", err)
+		return nil
+	}
+	for _, prev := range history {
+		if prev.ID == rec.ID || prev.Status != StatusComplete || prev.Report == nil {
+			continue
+		}
+		if !prev.CreatedAt.Before(rec.CreatedAt) {
+			continue
+		}
+		ch := &Change{
+			PreviousScanID:    prev.ID,
+			PreviousScannedAt: prev.CreatedAt,
+			ScoreDelta:        rec.Report.Score - prev.Report.Score,
+			QuantumSafeChange: "unchanged",
+		}
+		switch {
+		case !prev.Report.QuantumSafeKE && rec.Report.QuantumSafeKE:
+			ch.QuantumSafeChange = "gained"
+		case prev.Report.QuantumSafeKE && !rec.Report.QuantumSafeKE:
+			ch.QuantumSafeChange = "lost"
+			ch.Regression = true
+		}
+		if ch.ScoreDelta < 0 {
+			ch.Regression = true
+		}
+		return ch
+	}
+	return nil
+}
+
+type historyEntry struct {
+	ScanID            string    `json:"scan_id"`
+	Status            Status    `json:"status"`
+	CreatedAt         time.Time `json:"created_at"`
+	Score             *int      `json:"score,omitempty"`
+	QuantumSafeKE     *bool     `json:"quantum_safe_key_exchange,omitempty"`
+	Verdict           string    `json:"verdict,omitempty"`
+}
+
+func (s *Server) listDomainScans(w http.ResponseWriter, r *http.Request) {
+	host, err := ValidateHost(r.PathValue("host"))
+	if err != nil {
+		writeError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	records, err := s.Store.ListByHost(r.Context(), host, 50)
+	if err != nil {
+		s.logger.Error("list history failed", "err", err)
+		writeError(w, http.StatusInternalServerError, "could not load history")
+		return
+	}
+	entries := make([]historyEntry, 0, len(records))
+	for _, rec := range records {
+		e := historyEntry{ScanID: rec.ID, Status: rec.Status, CreatedAt: rec.CreatedAt}
+		if rec.Report != nil {
+			e.Score = &rec.Report.Score
+			e.QuantumSafeKE = &rec.Report.QuantumSafeKE
+			e.Verdict = rec.Report.Verdict
+		}
+		entries = append(entries, e)
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"host": host, "scans": entries})
 }
 
 func (s *Server) allow(ip string) bool {
