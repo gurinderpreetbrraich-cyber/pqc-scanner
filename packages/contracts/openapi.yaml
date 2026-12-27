@@ -99,3 +99,29 @@ components:
         unknowns:
           type: array
           items: { type: string }
+        scanned_at: { type: string, format: date-time }
+        probes:
+          type: array
+          items:
+            type: object
+            required: [name, success]
+            properties:
+              name: { type: string }
+              success: { type: boolean }
+              version: { type: string }
+              cipher: { type: string }
+              error: { type: string }
+        certificate:
+          type: object
+          properties:
+            subject: { type: string }
+            issuer: { type: string }
+            dns_names: { type: array, items: { type: string } }
+            not_after: { type: string, format: date-time }
+            days_to_expiry: { type: integer }
+            public_key_algorithm: { type: string }
+            key_detail: { type: string }
+            signature_algorithm: { type: string }
+            chain_length: { type: integer }
+            ocsp_stapled: { type: boolean }
+            sct_count: { type: integer }
