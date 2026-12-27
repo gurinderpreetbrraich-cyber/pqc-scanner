@@ -1,31 +1,27 @@
 import type { ScanReport } from "@/lib/api";
 
 const severityStyles: Record<string, string> = {
-  good: "bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300",
-  info: "bg-sky-100 text-sky-800 dark:bg-sky-950 dark:text-sky-300",
-  hygiene: "bg-amber-100 text-amber-800 dark:bg-amber-950 dark:text-amber-300",
-  warning: "bg-orange-100 text-orange-800 dark:bg-orange-950 dark:text-orange-300",
-  critical: "bg-red-100 text-red-800 dark:bg-red-950 dark:text-red-300",
+  good: "text-signal",
+  info: "text-zinc-500",
+  hygiene: "text-amber-600 dark:text-amber-400",
+  warning: "text-orange-600 dark:text-orange-400",
+  critical: "text-red-600 dark:text-red-400",
 };
 
-function ScoreRing({ score }: { score: number }) {
-  const r = 34;
-  const c = 2 * Math.PI * r;
-  const color = score >= 80 ? "#059669" : score >= 50 ? "#d97706" : "#dc2626";
+function ScoreReadout({ score }: { score: number }) {
+  const color = score >= 80 ? "bg-signal" : score >= 50 ? "bg-amber-500" : "bg-red-500";
   return (
-    <div className="relative h-24 w-24 shrink-0" aria-label={`Score ${score} of 100`}>
-      <svg viewBox="0 0 84 84" className="h-24 w-24 -rotate-90">
-        <circle cx="42" cy="42" r={r} fill="none" strokeWidth="8" className="stroke-zinc-200 dark:stroke-zinc-800" />
-        <circle
-          cx="42" cy="42" r={r} fill="none" strokeWidth="8" strokeLinecap="round"
-          stroke={color} strokeDasharray={c}
-          strokeDashoffset={c - (score / 100) * c}
-        />
-      </svg>
-      <div className="absolute inset-0 flex flex-col items-center justify-center">
-        <span className="text-2xl font-bold ">{score}</span>
-        <span className="text-[10px] uppercase tracking-wide text-zinc-500">/ 100</span>
+    <div className="shrink-0" aria-label={`Score ${score} of 100`}>
+      <div className="font-mono text-6xl font-semibold leading-none tracking-tight">
+        {score}
+        <span className="text-lg font-normal text-zinc-400">/100</span>
       </div>
+      <div className="mt-3 h-[3px] w-32 bg-rule" aria-hidden="true">
+        <div className={`h-full ${color}`} style={{ width: `${score}%` }} />
+      </div>
+      <p className="mt-2 font-mono text-[10px] uppercase tracking-[0.18em] text-zinc-500">
+        Posture score
+      </p>
     </div>
   );
 }
@@ -34,19 +30,19 @@ export function Report({ report }: { report: ScanReport }) {
   const cert = report.certificate;
   return (
     <section aria-label={`Scan report for ${report.host}`} className="w-full">
-      <div className="flex items-center gap-5">
-        <ScoreRing score={report.score} />
+      <div className="flex flex-wrap items-start gap-8">
+        <ScoreReadout score={report.score} />
         <div className="min-w-0">
           <h2 className="truncate font-mono text-2xl font-semibold tracking-tight">
             {report.host}
           </h2>
           <p className="mt-1 text-sm text-zinc-600 dark:text-zinc-400">{report.verdict}</p>
           {report.scanned_at && (
-            <p className="mt-1 text-xs text-zinc-500">
-              Scanned {new Date(report.scanned_at).toLocaleString()}
+            <p className="mt-1 font-mono text-xs text-zinc-500">
+              Scanned {new Date(report.scanned_at).toISOString().slice(0, 16).replace("T", " ")} UTC
             </p>
           )}
-          <span className={`mt-2 inline-block rounded-full px-2.5 py-0.5 text-xs font-medium ${
+          <span className={`mt-3 block font-mono text-[11px] font-semibold uppercase tracking-[0.14em] ${
             report.quantum_safe_key_exchange
               ? severityStyles.good
               : severityStyles.warning
@@ -62,12 +58,10 @@ export function Report({ report }: { report: ScanReport }) {
       <ul className="mt-2">
         {report.findings.map((f) => (
           <li key={f.title} className="border-b border-rule py-4 first:pt-0">
-            <div className="flex flex-wrap items-center gap-2">
-              <span className={`rounded-full px-2 py-0.5 text-[11px] font-semibold uppercase tracking-wide ${severityStyles[f.severity] ?? severityStyles.info}`}>
-                {f.severity}
-              </span>
-              <span className="font-medium ">{f.title}</span>
-            </div>
+            <p className={`font-mono text-[11px] font-semibold uppercase tracking-[0.14em] ${severityStyles[f.severity] ?? severityStyles.info}`}>
+              {f.severity}
+            </p>
+            <p className="mt-1 font-medium">{f.title}</p>
             <p className="mt-1.5 text-sm leading-relaxed text-zinc-600 dark:text-zinc-400">{f.evidence}</p>
             {f.action && (
               <p className="mt-1.5 text-sm text-zinc-700 dark:text-zinc-300">
@@ -83,7 +77,7 @@ export function Report({ report }: { report: ScanReport }) {
           <h3 className="mt-10 font-mono text-[11px] font-semibold uppercase tracking-[0.18em] text-zinc-500">Probe evidence</h3>
           <div className="mt-3 overflow-x-auto border border-rule">
             <table className="w-full text-left text-sm">
-              <thead className="bg-zinc-50 text-zinc-500 dark:bg-zinc-900">
+              <thead className="font-mono text-[11px] uppercase tracking-[0.14em] text-zinc-500">
                 <tr>
                   <th className="px-4 py-2 font-medium">Probe</th>
                   <th className="px-4 py-2 font-medium">Result</th>
@@ -93,10 +87,10 @@ export function Report({ report }: { report: ScanReport }) {
               </thead>
               <tbody>
                 {report.probes.map((p) => (
-                  <tr key={p.name} className="border-t border-zinc-200 dark:border-zinc-800">
+                  <tr key={p.name} className="border-t border-rule">
                     <td className="px-4 py-2 text-zinc-700 dark:text-zinc-300">{p.name}</td>
                     <td className="px-4 py-2">
-                      <span className={p.success ? "text-emerald-600 dark:text-emerald-400" : "text-zinc-400"}>
+                      <span className={p.success ? "text-signal" : "text-zinc-400"}>
                         {p.success ? "accepted" : "rejected"}
                       </span>
                     </td>
@@ -133,9 +127,12 @@ export function Report({ report }: { report: ScanReport }) {
       )}
 
       <h3 className="mt-10 font-mono text-[11px] font-semibold uppercase tracking-[0.18em] text-zinc-500">What this scan cannot prove</h3>
-      <ul className="mt-2 list-disc space-y-1 pl-5 text-sm text-zinc-600 dark:text-zinc-400">
+      <ul className="mt-3 space-y-2 text-sm text-zinc-600 dark:text-zinc-400">
         {report.unknowns.map((u) => (
-          <li key={u}>{u}</li>
+          <li key={u} className="flex gap-3">
+            <span className="font-mono text-signal" aria-hidden="true">—</span>
+            <span>{u}</span>
+          </li>
         ))}
       </ul>
     </section>

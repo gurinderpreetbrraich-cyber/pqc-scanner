@@ -38,7 +38,7 @@ export function ScanPageClient({ scanId }: { scanId: string }) {
   return (
     <main className="mx-auto w-full max-w-3xl flex-1 px-6 py-12">
       <div className="flex items-center justify-between print:hidden">
-        <Link href="/" className="text-sm text-zinc-500 hover:text-zinc-900 dark:hover:text-zinc-50">
+        <Link href="/" className="font-mono text-[11px] uppercase tracking-[0.12em] text-zinc-500 hover:text-signal">
           ← Run another scan
         </Link>
         {report && (
@@ -49,13 +49,13 @@ export function ScanPageClient({ scanId }: { scanId: string }) {
                 setCopied(true);
                 setTimeout(() => setCopied(false), 2000);
               }}
-              className="rounded-lg border border-zinc-300 px-3 py-1.5 text-sm dark:border-zinc-700"
+              className="border border-rule px-3 py-2 font-mono text-[11px] uppercase tracking-[0.12em] transition-colors hover:border-signal hover:text-signal focus-visible:outline-2 focus-visible:outline-signal"
             >
               {copied ? "Copied" : "Copy link"}
             </button>
             <button
               onClick={() => window.print()}
-              className="rounded-lg border border-zinc-300 px-3 py-1.5 text-sm dark:border-zinc-700"
+              className="border border-rule px-3 py-2 font-mono text-[11px] uppercase tracking-[0.12em] transition-colors hover:border-signal hover:text-signal focus-visible:outline-2 focus-visible:outline-signal"
             >
               Print / PDF
             </button>
