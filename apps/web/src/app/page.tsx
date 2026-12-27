@@ -1,4 +1,5 @@
 import { ScanForm } from "@/components/scan-form";
+import { ProbeDemo } from "@/components/probe-demo";
 
 const probes = [
   ["01", "Browser-like", "What a modern browser negotiates by default"],
@@ -67,6 +68,54 @@ export default function Home() {
               </span>
             </div>
           ))}
+        </div>
+      </section>
+
+      <section className="border-t border-rule py-14">
+        <h2 className="font-mono text-[11px] uppercase tracking-[0.18em] text-zinc-500">
+          See a measurement
+        </h2>
+        <div className="mt-6">
+          <ProbeDemo />
+        </div>
+      </section>
+
+      <section className="border-t border-rule py-14">
+        <h2 className="font-mono text-[11px] uppercase tracking-[0.18em] text-zinc-500">
+          Classical-only vs hybrid ML-KEM
+        </h2>
+        <div className="mt-6 overflow-x-auto">
+          <table className="w-full text-left text-sm">
+            <thead>
+              <tr className="border-b border-rule font-mono text-[11px] uppercase tracking-[0.14em] text-zinc-500">
+                <th className="py-3 pr-4 font-medium">Question</th>
+                <th className="py-3 pr-4 font-medium">Classical-only TLS</th>
+                <th className="py-3 font-medium">Hybrid X25519MLKEM768</th>
+              </tr>
+            </thead>
+            <tbody className="[&_td]:border-b [&_td]:border-rule [&_td]:py-3 [&_td]:pr-4 [&_td]:align-top">
+              <tr>
+                <td className="font-medium">Recorded traffic today</td>
+                <td className="text-zinc-600 dark:text-zinc-400">Decryptable by a future quantum computer (harvest now, decrypt later)</td>
+                <td className="text-zinc-600 dark:text-zinc-400">Protected by ML-KEM-768 (FIPS 203) even if X25519 falls</td>
+              </tr>
+              <tr>
+                <td className="font-medium">If one algorithm breaks</td>
+                <td className="text-zinc-600 dark:text-zinc-400">Key exchange fails entirely</td>
+                <td className="text-zinc-600 dark:text-zinc-400">The other half still protects the session</td>
+              </tr>
+              <tr>
+                <td className="font-medium">Browser support</td>
+                <td className="text-zinc-600 dark:text-zinc-400">Universal</td>
+                <td className="text-zinc-600 dark:text-zinc-400">Default in current Chrome, Firefox, and Safari</td>
+              </tr>
+              <tr>
+                <td className="font-medium">What you must change</td>
+                <td className="text-zinc-600 dark:text-zinc-400">Nothing — and that is the risk</td>
+                <td className="text-zinc-600 dark:text-zinc-400">Usually a CDN/load-balancer setting, then verify with a scan</td>
+              </tr>
+            </tbody>
+          </table>
         </div>
       </section>
 

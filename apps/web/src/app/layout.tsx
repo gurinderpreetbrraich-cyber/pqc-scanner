@@ -12,6 +12,18 @@ const geistMono = Geist_Mono({
   subsets: ["latin"],
 });
 
+const jsonLd = {
+  "@context": "https://schema.org",
+  "@type": "WebApplication",
+  name: "PQC Readiness Scanner",
+  url: "https://pqc-scanner-tau.vercel.app",
+  applicationCategory: "SecurityApplication",
+  operatingSystem: "Web",
+  offers: { "@type": "Offer", price: "0", priceCurrency: "USD" },
+  description:
+    "Evidence-first post-quantum TLS readiness scanner: hybrid ML-KEM key exchange detection, TLS posture, certificate analysis, explicit unknowns.",
+};
+
 export const metadata: Metadata = {
   title: "PQC Readiness Scanner — Is your encryption quantum-ready?",
   description:
@@ -24,7 +36,13 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
       lang="en"
       className={`${geistSans.variable} ${geistMono.variable} h-full antialiased`}
     >
-      <body className="min-h-full flex flex-col">{children}</body>
+      <body className="min-h-full flex flex-col">
+        <script
+          type="application/ld+json"
+          dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }}
+        />
+        {children}
+      </body>
     </html>
   );
 }

@@ -1,0 +1,14 @@
+# PQC Readiness Scanner
+
+> Evidence-first post-quantum TLS readiness scanner. Enter a domain and
+> get a posture score with probe-level evidence: whether the site
+> negotiates hybrid ML-KEM key exchange (X25519MLKEM768, NIST FIPS 203),
+> TLS version posture, certificate details, and explicit unknowns.
+
+## Key facts
+- Free single-domain scan, no signup: https://pqc-scanner-tau.vercel.app
+- Reports are shareable at /scans/{id} and state what a scan cannot prove
+  (origin/backend leg, internal encryption, code-level cryptography).
+- Classical encryption is not broken today; it is quantum-vulnerable to
+  harvest-now-decrypt-later collection.
+- Only scan domains you own or are authorized to assess.
