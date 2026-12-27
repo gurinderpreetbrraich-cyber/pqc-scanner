@@ -1,81 +1,112 @@
 import { ScanForm } from "@/components/scan-form";
 
+const probes = [
+  ["01", "Browser-like", "What a modern browser negotiates by default"],
+  ["02", "Post-quantum only", "Offers only X25519MLKEM768 — success proves hybrid ML-KEM"],
+  ["03", "Classical only", "X25519 baseline for comparison"],
+  ["04", "Legacy TLS", "TLS 1.0 / 1.1 / 1.2 acceptance, checked separately"],
+];
+
 const findings = [
-  {
-    severity: "Good",
-    title: "Post-quantum key exchange supported",
-    evidence:
-      "Handshake succeeded offering only X25519MLKEM768 (hybrid X25519 + ML-KEM-768, FIPS 203).",
-  },
-  {
-    severity: "Hygiene",
-    title: "Legacy TLS still accepted: TLS 1.0, TLS 1.1",
-    evidence:
-      "Deprecated by RFC 8996; fails common compliance baselines. Set minimum TLS 1.2.",
-  },
-  {
-    severity: "Info",
-    title: "Classical certificate (expected today)",
-    evidence:
-      "EC P-256, ECDSA-SHA256. Browsers do not yet accept ML-DSA certificates; track migration.",
-  },
+  ["GOOD", "text-signal", "Post-quantum key exchange supported", "Handshake succeeded offering only X25519MLKEM768 (hybrid X25519 + ML-KEM-768, FIPS 203)."],
+  ["HYGIENE", "text-amber-600 dark:text-amber-400", "Legacy TLS still accepted: TLS 1.0, TLS 1.1", "Deprecated by RFC 8996; fails common compliance baselines."],
+  ["INFO", "text-zinc-500", "Classical certificate (expected today)", "Browsers do not yet accept ML-DSA certificates on the public web."],
 ];
 
 export default function Home() {
   return (
-    <main className="mx-auto flex w-full max-w-5xl flex-1 flex-col px-6 py-16 sm:py-24">
-      <p className="text-sm font-semibold uppercase tracking-widest text-zinc-500">
-        Post-quantum readiness
-      </p>
-      <h1 className="mt-4 max-w-3xl text-4xl font-bold tracking-tight text-zinc-900 sm:text-5xl dark:text-zinc-50">
-        Is your encryption ready for quantum computers?
-      </h1>
-      <p className="mt-5 max-w-2xl text-lg leading-relaxed text-zinc-600 dark:text-zinc-400">
-        Attackers can record encrypted traffic today and decrypt it later.
-        We scan your domain&apos;s TLS, prove whether hybrid ML-KEM key
-        exchange is live, and give you an evidence-first migration plan —
-        no fear-selling, no invented findings.
-      </p>
+    <main className="mx-auto w-full max-w-5xl flex-1 px-6">
+      <header className="flex items-baseline justify-between border-b border-rule py-5">
+        <span className="font-mono text-sm font-semibold tracking-tight">
+          PQC<span className="text-signal">/</span>SCANNER
+        </span>
+        <span className="hidden font-mono text-[11px] uppercase tracking-[0.18em] text-zinc-500 sm:block">
+          Post-quantum readiness · FIPS 203
+        </span>
+      </header>
 
-      <div className="mt-10">
-        <ScanForm />
-      </div>
-
-      <section aria-labelledby="sample" className="mt-20">
-        <h2
-          id="sample"
-          className="text-xl font-semibold text-zinc-900 dark:text-zinc-50"
-        >
-          What a report looks like
-        </h2>
-        <div className="mt-5 grid gap-4 sm:grid-cols-3">
-          {findings.map((f) => (
-            <article
-              key={f.title}
-              className="rounded-xl border border-zinc-200 p-5 dark:border-zinc-800"
-            >
-              <p className="text-xs font-semibold uppercase tracking-wide text-zinc-500">
-                {f.severity}
-              </p>
-              <h3 className="mt-2 font-medium text-zinc-900 dark:text-zinc-50">
-                {f.title}
-              </h3>
-              <p className="mt-2 text-sm leading-relaxed text-zinc-600 dark:text-zinc-400">
-                {f.evidence}
-              </p>
-            </article>
-          ))}
+      <section className="grid gap-10 py-16 sm:py-24 lg:grid-cols-[1.2fr_1fr] lg:gap-16">
+        <div>
+          <p className="font-mono text-[11px] uppercase tracking-[0.18em] text-signal">
+            Harvest now, decrypt later
+          </p>
+          <h1 className="mt-4 text-4xl font-semibold leading-[1.05] tracking-tight sm:text-5xl">
+            Is your encryption
+            <br />
+            ready for quantum
+            <br />
+            computers?
+          </h1>
+          <p className="mt-6 max-w-md leading-relaxed text-zinc-600 dark:text-zinc-400">
+            Traffic recorded today can be decrypted by a future quantum
+            computer. We probe your domain&apos;s TLS handshake and show —
+            with evidence — whether it already negotiates post-quantum
+            key exchange.
+          </p>
         </div>
-        <p className="mt-5 text-sm text-zinc-500">
-          Every report separates what was observed from what a domain scan
-          cannot prove — origin connections, internal encryption, and
-          code-level cryptography are listed as unknowns, never guessed.
-        </p>
+        <div className="lg:pt-14">
+          <ScanForm />
+          <p className="mt-4 font-mono text-[11px] leading-relaxed text-zinc-500">
+            FREE · NO SIGNUP · ONLY SCAN DOMAINS YOU OWN OR ARE
+            AUTHORIZED TO ASSESS
+          </p>
+        </div>
       </section>
 
-      <footer className="mt-auto pt-20 text-sm text-zinc-500">
-        Built on NIST FIPS 203 (ML-KEM). Classical encryption is not broken
-        today; it is quantum-vulnerable, and migration takes time.
+      <section className="border-t border-rule py-14">
+        <h2 className="font-mono text-[11px] uppercase tracking-[0.18em] text-zinc-500">
+          How the measurement works
+        </h2>
+        <div className="mt-6">
+          {probes.map(([n, title, body]) => (
+            <div key={n} className="grid grid-cols-[3rem_1fr] gap-4 border-b border-rule py-4 sm:grid-cols-[3rem_14rem_1fr]">
+              <span className="font-mono text-sm text-signal">{n}</span>
+              <span className="font-medium">{title}</span>
+              <span className="col-span-2 text-sm leading-relaxed text-zinc-600 sm:col-span-1 dark:text-zinc-400">
+                {body}
+              </span>
+            </div>
+          ))}
+        </div>
+      </section>
+
+      <section className="grid gap-10 border-t border-rule py-14 lg:grid-cols-2 lg:gap-16">
+        <div>
+          <h2 className="font-mono text-[11px] uppercase tracking-[0.18em] text-zinc-500">
+            What a report looks like
+          </h2>
+          <div className="mt-6 space-y-5">
+            {findings.map(([sev, cls, title, body]) => (
+              <div key={title}>
+                <p className={`font-mono text-[11px] font-semibold uppercase tracking-[0.14em] ${cls}`}>
+                  {sev}
+                </p>
+                <p className="mt-1 font-medium">{title}</p>
+                <p className="mt-0.5 text-sm leading-relaxed text-zinc-600 dark:text-zinc-400">{body}</p>
+              </div>
+            ))}
+          </div>
+        </div>
+        <div>
+          <h2 className="font-mono text-[11px] uppercase tracking-[0.18em] text-zinc-500">
+            What a scan cannot prove
+          </h2>
+          <p className="mt-6 leading-relaxed text-zinc-600 dark:text-zinc-400">
+            An external probe sees the edge, not your origin, databases,
+            backups, or code. Every report lists its unknowns explicitly —
+            a score without stated limits is marketing, not measurement.
+          </p>
+          <p className="mt-4 leading-relaxed text-zinc-600 dark:text-zinc-400">
+            Classical encryption is not broken today. It is, however,
+            quantum-vulnerable — and migration takes longer than most
+            teams expect.
+          </p>
+        </div>
+      </section>
+
+      <footer className="flex flex-wrap justify-between gap-2 border-t border-rule py-6 font-mono text-[11px] uppercase tracking-[0.14em] text-zinc-500">
+        <span>Built on NIST FIPS 203 (ML-KEM)</span>
+        <span>Evidence first · Unknowns stated</span>
       </footer>
     </main>
   );

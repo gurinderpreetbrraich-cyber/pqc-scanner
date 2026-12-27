@@ -23,7 +23,7 @@ function ScoreRing({ score }: { score: number }) {
         />
       </svg>
       <div className="absolute inset-0 flex flex-col items-center justify-center">
-        <span className="text-2xl font-bold text-zinc-900 dark:text-zinc-50">{score}</span>
+        <span className="text-2xl font-bold ">{score}</span>
         <span className="text-[10px] uppercase tracking-wide text-zinc-500">/ 100</span>
       </div>
     </div>
@@ -37,7 +37,7 @@ export function Report({ report }: { report: ScanReport }) {
       <div className="flex items-center gap-5">
         <ScoreRing score={report.score} />
         <div className="min-w-0">
-          <h2 className="truncate text-xl font-semibold text-zinc-900 dark:text-zinc-50">
+          <h2 className="truncate font-mono text-2xl font-semibold tracking-tight">
             {report.host}
           </h2>
           <p className="mt-1 text-sm text-zinc-600 dark:text-zinc-400">{report.verdict}</p>
@@ -58,15 +58,15 @@ export function Report({ report }: { report: ScanReport }) {
         </div>
       </div>
 
-      <h3 className="mt-8 font-semibold text-zinc-900 dark:text-zinc-50">Findings</h3>
-      <ul className="mt-3 space-y-3">
+      <h3 className="mt-10 font-mono text-[11px] font-semibold uppercase tracking-[0.18em] text-zinc-500">Findings</h3>
+      <ul className="mt-2">
         {report.findings.map((f) => (
-          <li key={f.title} className="rounded-xl border border-zinc-200 p-4 dark:border-zinc-800">
+          <li key={f.title} className="border-b border-rule py-4 first:pt-0">
             <div className="flex flex-wrap items-center gap-2">
               <span className={`rounded-full px-2 py-0.5 text-[11px] font-semibold uppercase tracking-wide ${severityStyles[f.severity] ?? severityStyles.info}`}>
                 {f.severity}
               </span>
-              <span className="font-medium text-zinc-900 dark:text-zinc-50">{f.title}</span>
+              <span className="font-medium ">{f.title}</span>
             </div>
             <p className="mt-1.5 text-sm leading-relaxed text-zinc-600 dark:text-zinc-400">{f.evidence}</p>
             {f.action && (
@@ -80,8 +80,8 @@ export function Report({ report }: { report: ScanReport }) {
 
       {report.probes && report.probes.length > 0 && (
         <>
-          <h3 className="mt-8 font-semibold text-zinc-900 dark:text-zinc-50">Probe evidence</h3>
-          <div className="mt-3 overflow-x-auto rounded-xl border border-zinc-200 dark:border-zinc-800">
+          <h3 className="mt-10 font-mono text-[11px] font-semibold uppercase tracking-[0.18em] text-zinc-500">Probe evidence</h3>
+          <div className="mt-3 overflow-x-auto border border-rule">
             <table className="w-full text-left text-sm">
               <thead className="bg-zinc-50 text-zinc-500 dark:bg-zinc-900">
                 <tr>
@@ -112,8 +112,8 @@ export function Report({ report }: { report: ScanReport }) {
 
       {cert && (
         <>
-          <h3 className="mt-8 font-semibold text-zinc-900 dark:text-zinc-50">Certificate</h3>
-          <dl className="mt-3 grid grid-cols-2 gap-x-6 gap-y-3 rounded-xl border border-zinc-200 p-4 text-sm sm:grid-cols-3 dark:border-zinc-800">
+          <h3 className="mt-10 font-mono text-[11px] font-semibold uppercase tracking-[0.18em] text-zinc-500">Certificate</h3>
+          <dl className="mt-3 grid grid-cols-2 gap-x-6 gap-y-4 border border-rule p-5 text-sm sm:grid-cols-3">
             {[
               ["Key", `${cert.public_key_algorithm ?? ""} ${cert.key_detail ?? ""}`.trim()],
               ["Signature", cert.signature_algorithm],
@@ -132,7 +132,7 @@ export function Report({ report }: { report: ScanReport }) {
         </>
       )}
 
-      <h3 className="mt-8 font-semibold text-zinc-900 dark:text-zinc-50">What this scan cannot prove</h3>
+      <h3 className="mt-10 font-mono text-[11px] font-semibold uppercase tracking-[0.18em] text-zinc-500">What this scan cannot prove</h3>
       <ul className="mt-2 list-disc space-y-1 pl-5 text-sm text-zinc-600 dark:text-zinc-400">
         {report.unknowns.map((u) => (
           <li key={u}>{u}</li>
