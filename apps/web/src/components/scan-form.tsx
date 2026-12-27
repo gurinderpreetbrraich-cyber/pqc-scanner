@@ -34,7 +34,7 @@ export function ScanForm() {
   return (
     <div className="w-full max-w-xl">
       <form onSubmit={onSubmit}>
-        <div className="flex gap-2">
+        <div className="flex flex-col gap-3 sm:flex-row">
           <label className="sr-only" htmlFor="host">
             Domain to scan
           </label>
@@ -45,19 +45,16 @@ export function ScanForm() {
             placeholder="yourcompany.com"
             inputMode="url"
             autoComplete="off"
-            className="min-w-0 flex-1 rounded-lg border border-zinc-300 bg-white px-4 py-3 text-base text-zinc-900 placeholder-zinc-400 outline-none focus:border-zinc-900 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-50 dark:focus:border-zinc-100"
+            className="min-w-0 flex-1 border border-rule bg-transparent px-4 py-3.5 font-mono text-base outline-none transition-colors placeholder:text-zinc-400 focus:border-signal focus:ring-2 focus:ring-signal/30"
           />
           <button
             type="submit"
             disabled={state === "working"}
-            className="shrink-0 rounded-lg bg-zinc-900 px-5 py-3 font-medium text-white transition hover:bg-zinc-700 disabled:opacity-50 dark:bg-zinc-50 dark:text-zinc-900 dark:hover:bg-zinc-200"
+            className="shrink-0 bg-signal px-5 py-3.5 font-mono text-sm font-semibold uppercase tracking-[0.12em] text-white transition-opacity hover:opacity-90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-signal disabled:opacity-50 dark:text-zinc-950"
           >
             {state === "working" ? "Scanning…" : "Run free scan"}
           </button>
         </div>
-        <p className="mt-2 text-sm text-zinc-500">
-          Only scan domains you own or are authorised to assess.
-        </p>
       </form>
 
       {message && (
