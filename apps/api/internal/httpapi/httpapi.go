@@ -40,9 +40,9 @@ type Record struct {
 }
 
 type Store interface {
-	Create(rec *Record) error
-	Get(id string) (*Record, bool)
-	Update(id string, fn func(*Record))
+	Create(ctx context.Context, rec *Record) error
+	Get(ctx context.Context, id string) (*Record, bool, error)
+	Update(ctx context.Context, id string, fn func(*Record)) error
 }
 
 type MemoryStore struct {
@@ -52,7 +52,7 @@ type MemoryStore struct {
 
 func NewMemoryStore() *MemoryStore { return &MemoryStore{m: map[string]*Record{}} }
 
-func (s *MemoryStore) Create(rec *Record) error {
+func (s *MemoryStore) Create(_ context.Context, rec *Record) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if _, exists := s.m[rec.ID]; exists {
@@ -63,23 +63,24 @@ func (s *MemoryStore) Create(rec *Record) error {
 	return nil
 }
 
-func (s *MemoryStore) Get(id string) (*Record, bool) {
+func (s *MemoryStore) Get(_ context.Context, id string) (*Record, bool, error) {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
 	rec, ok := s.m[id]
 	if !ok {
-		return nil, false
+		return nil, false, nil
 	}
 	cp := *rec
-	return &cp, true
+	return &cp, true, nil
 }
 
-func (s *MemoryStore) Update(id string, fn func(*Record)) {
+func (s *MemoryStore) Update(_ context.Context, id string, fn func(*Record)) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if rec, ok := s.m[id]; ok {
 		fn(rec)
 	}
+	return nil
 }
 
 // Scanner is injectable for tests.
@@ -177,7 +178,7 @@ func (s *Server) createScan(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	rec := &Record{ID: id, Status: StatusQueued, Host: host, CreatedAt: time.Now().UTC()}
-	if err := s.Store.Create(rec); err != nil {
+	if err := s.Store.Create(r.Context(), rec); err != nil {
 		writeError(w, http.StatusInternalServerError, "could not create scan")
 		return
 	}
@@ -186,11 +187,13 @@ func (s *Server) createScan(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) run(id, host, port string) {
-	s.Store.Update(id, func(rec *Record) { rec.Status = StatusRunning })
 	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
 	defer cancel()
+	if err := s.Store.Update(ctx, id, func(rec *Record) { rec.Status = StatusRunning }); err != nil {
+		s.logger.Warn("mark running failed", "scan_id", id, "err", err)
+	}
 	report, err := s.Scan(ctx, host, port)
-	s.Store.Update(id, func(rec *Record) {
+	if uerr := s.Store.Update(ctx, id, func(rec *Record) {
 		if err != nil {
 			rec.Status = StatusFailed
 			rec.Error = "scan failed; the host may not accept TLS connections on port 443"
@@ -199,11 +202,18 @@ func (s *Server) run(id, host, port string) {
 		}
 		rec.Status = StatusComplete
 		rec.Report = report
-	})
+	}); uerr != nil {
+		s.logger.Error("persist scan result failed", "scan_id", id, "err", uerr)
+	}
 }
 
 func (s *Server) getScan(w http.ResponseWriter, r *http.Request) {
-	rec, ok := s.Store.Get(r.PathValue("scanId"))
+	rec, ok, err := s.Store.Get(r.Context(), r.PathValue("scanId"))
+	if err != nil {
+		s.logger.Error("get scan failed", "err", err)
+		writeError(w, http.StatusInternalServerError, "could not load scan")
+		return
+	}
 	if !ok {
 		writeError(w, http.StatusNotFound, "scan not found")
 		return

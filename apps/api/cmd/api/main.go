@@ -14,6 +14,7 @@ import (
 
 	"github.com/gurinderpreet/pqc-scanner/internal/httpapi"
 	"github.com/gurinderpreet/pqc-scanner/internal/scan"
+	"github.com/gurinderpreet/pqc-scanner/internal/store"
 )
 
 func main() {
@@ -21,7 +22,22 @@ func main() {
 	slog.SetDefault(logger)
 
 	port := envOr("PORT", "8080")
-	server := httpapi.New(httpapi.NewMemoryStore(), func(ctx context.Context, host, p string) (*scan.Report, error) {
+	var st httpapi.Store = httpapi.NewMemoryStore()
+	if dbURL := os.Getenv("DATABASE_URL"); dbURL != "" {
+		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+		pg, err := store.New(ctx, dbURL)
+		cancel()
+		if err != nil {
+			logger.Error("postgres unavailable", "err", err)
+			os.Exit(1)
+		}
+		defer pg.Close()
+		st = pg
+		logger.Info("using postgres store")
+	} else {
+		logger.Warn("DATABASE_URL not set; using in-memory store (scans lost on restart)")
+	}
+	server := httpapi.New(st, func(ctx context.Context, host, p string) (*scan.Report, error) {
 		return scan.Scan(ctx, host, p, scan.Options{Timeout: 10 * time.Second})
 	})
 	if origins := os.Getenv("ALLOWED_ORIGINS"); origins != "" {
