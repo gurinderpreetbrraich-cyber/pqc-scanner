@@ -12,7 +12,7 @@ marketing, it is the wrong reference for this product.
 ## References by job
 
 ### Landing / narrative structure
-- **RunaboutX** (runaboutx.com) — analysed 2026-12-27.
+- **Interactive-demo SaaS landing pages** — pattern reference.
   Borrow: interactive demo card with replay, comparison table as
   persuasion, mono data labels, one moving moment per section,
   llms.txt + JSON-LD discovery.
