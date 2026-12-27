@@ -14,13 +14,17 @@ export function Motion() {
   useEffect(() => {
     if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
 
-    const lenis = new Lenis({ duration: 1.1, smoothWheel: true });
+    // Lenis can trap scrolling in Safari; native scroll there, GSAP still runs.
+    const isSafari = /^((?!chrome|android).)*safari/i.test(navigator.userAgent);
+    const lenis = isSafari ? null : new Lenis({ duration: 1.1, smoothWheel: true });
     let raf = 0;
-    const loop = (time: number) => {
-      lenis.raf(time);
+    if (lenis) {
+      const loop = (time: number) => {
+        lenis.raf(time);
+        raf = requestAnimationFrame(loop);
+      };
       raf = requestAnimationFrame(loop);
-    };
-    raf = requestAnimationFrame(loop);
+    }
 
     gsap.registerPlugin(ScrollTrigger);
     const ctx = gsap.context(() => {
@@ -46,7 +50,7 @@ export function Motion() {
 
     return () => {
       cancelAnimationFrame(raf);
-      lenis.destroy();
+      lenis?.destroy();
       ctx.revert();
     };
   }, []);
