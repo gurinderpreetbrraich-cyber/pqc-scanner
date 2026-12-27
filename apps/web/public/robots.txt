@@ -1,0 +1,4 @@
+User-agent: *
+Allow: /
+
+Sitemap: https://pqc-scanner-tau.vercel.app/sitemap.xml
