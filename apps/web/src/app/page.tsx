@@ -17,13 +17,16 @@ const findings = [
 export default function Home() {
   return (
     <main className="mx-auto w-full max-w-5xl flex-1 px-6">
-      <header className="flex items-baseline justify-between border-b border-rule py-5">
+      <header className="sticky top-0 z-10 flex items-baseline justify-between border-b border-rule bg-background/90 py-4 backdrop-blur-sm">
         <span className="font-mono text-sm font-semibold tracking-tight">
           PQC<span className="text-signal">/</span>SCANNER
         </span>
-        <span className="hidden font-mono text-[11px] uppercase tracking-[0.18em] text-zinc-500 sm:block">
-          Post-quantum readiness · FIPS 203
-        </span>
+        <nav className="hidden gap-6 font-mono text-[11px] uppercase tracking-[0.14em] text-zinc-500 sm:flex" aria-label="Sections">
+          <a href="#method" className="transition-colors hover:text-signal">Method</a>
+          <a href="#demo" className="transition-colors hover:text-signal">Demo</a>
+          <a href="#compare" className="transition-colors hover:text-signal">Compare</a>
+          <a href="#faq" className="transition-colors hover:text-signal">FAQ</a>
+        </nav>
       </header>
 
       <section className="grid gap-10 py-16 sm:py-24 lg:grid-cols-[1.2fr_1fr] lg:gap-16">
@@ -54,7 +57,7 @@ export default function Home() {
         </div>
       </section>
 
-      <section className="border-t border-rule py-14">
+      <section id="method" className="scroll-mt-20 border-t border-rule py-14">
         <h2 className="font-mono text-[11px] uppercase tracking-[0.18em] text-zinc-500">
           How the measurement works
         </h2>
@@ -71,7 +74,7 @@ export default function Home() {
         </div>
       </section>
 
-      <section className="border-t border-rule py-14">
+      <section id="demo" className="scroll-mt-20 border-t border-rule py-14">
         <h2 className="font-mono text-[11px] uppercase tracking-[0.18em] text-zinc-500">
           See a measurement
         </h2>
@@ -80,7 +83,7 @@ export default function Home() {
         </div>
       </section>
 
-      <section className="border-t border-rule py-14">
+      <section id="compare" className="scroll-mt-20 border-t border-rule py-14">
         <h2 className="font-mono text-[11px] uppercase tracking-[0.18em] text-zinc-500">
           Classical-only vs hybrid ML-KEM
         </h2>
@@ -150,6 +153,30 @@ export default function Home() {
             quantum-vulnerable — and migration takes longer than most
             teams expect.
           </p>
+        </div>
+      </section>
+
+
+      <section id="faq" className="scroll-mt-20 border-t border-rule py-14">
+        <h2 className="font-mono text-[11px] uppercase tracking-[0.18em] text-zinc-500">
+          Questions
+        </h2>
+        <div className="mt-6 max-w-3xl">
+          {[
+            ["Is classical encryption broken today?", "No. RSA and elliptic-curve key exchange still resist every classical computer. The risk is harvest-now-decrypt-later: traffic recorded today becomes readable when a cryptographically relevant quantum computer exists."],
+            ["What does the score mean?", "A 0–100 posture score from observed evidence: post-quantum key exchange, TLS versions, cipher strength, certificate health. Every deduction maps to a finding with evidence and an action."],
+            ["What can a scan not prove?", "The origin/backend leg behind your CDN, internal encryption, databases, backups, and code-level cryptography. Every report lists its unknowns explicitly."],
+            ["How do I become quantum-safe?", "Usually a CDN or load-balancer setting enables hybrid X25519MLKEM768. Enable it, then re-scan to verify — and keep scanning, because configuration changes silently."],
+            ["Which domains may I scan?", "Only domains you own or are authorized to assess. Scans are rate-limited and private/internal addresses are refused."],
+          ].map(([q, a]) => (
+            <details key={q} className="group border-b border-rule py-4">
+              <summary className="flex cursor-pointer list-none items-baseline justify-between gap-4 font-medium marker:hidden [&::-webkit-details-marker]:hidden">
+                {q}
+                <span className="font-mono text-signal transition-transform group-open:rotate-45" aria-hidden="true">+</span>
+              </summary>
+              <p className="mt-2 max-w-2xl leading-relaxed text-zinc-600 dark:text-zinc-400">{a}</p>
+            </details>
+          ))}
         </div>
       </section>
 
