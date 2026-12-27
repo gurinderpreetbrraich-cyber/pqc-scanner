@@ -24,6 +24,14 @@ export function Motion() {
 
     gsap.registerPlugin(ScrollTrigger);
     const ctx = gsap.context(() => {
+      gsap.from("main section:first-of-type > div > *", {
+        opacity: 0,
+        y: 22,
+        duration: 0.8,
+        stagger: 0.09,
+        ease: "power3.out",
+        clearProps: "all",
+      });
       gsap.utils.toArray<HTMLElement>("main section").forEach((section) => {
         gsap.from(section, {
           opacity: 0,

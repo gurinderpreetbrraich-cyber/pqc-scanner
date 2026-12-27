@@ -1,5 +1,6 @@
 import { ScanForm } from "@/components/scan-form";
 import { ProbeDemo } from "@/components/probe-demo";
+import { Lattice } from "@/components/lattice";
 
 const probes = [
   ["01", "Browser-like", "What a modern browser negotiates by default"],
@@ -54,7 +55,27 @@ export default function Home() {
             FREE · NO SIGNUP · ONLY SCAN DOMAINS YOU OWN OR ARE
             AUTHORIZED TO ASSESS
           </p>
+          <div className="relative mt-10 hidden h-56 border border-rule lg:block" aria-hidden="true">
+            <Lattice />
+            <span className="absolute bottom-2 left-3 font-mono text-[10px] uppercase tracking-[0.16em] text-zinc-500">
+              Module lattice · short vector highlighted
+            </span>
+          </div>
         </div>
+      </section>
+
+      <section aria-label="Key facts" className="grid grid-cols-2 border-t border-rule lg:grid-cols-4">
+        {[
+          ["FIPS 203", "ML-KEM standard, NIST 2024"],
+          ["6 probes", "per measurement, evidence shown"],
+          ["X25519MLKEM768", "hybrid group we test for"],
+          ["0 unknowns hidden", "limits stated on every report"],
+        ].map(([big, small]) => (
+          <div key={big} className="border-r border-rule px-4 py-6 first:pl-0 last:border-r-0 [&:nth-child(2)]:border-r-0 lg:[&:nth-child(2)]:border-r">
+            <p className="font-mono text-lg font-semibold tracking-tight sm:text-xl">{big}</p>
+            <p className="mt-1 text-sm text-zinc-500">{small}</p>
+          </div>
+        ))}
       </section>
 
       <section id="method" className="scroll-mt-20 border-t border-rule py-14">
