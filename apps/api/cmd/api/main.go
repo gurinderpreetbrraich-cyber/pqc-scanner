@@ -2,7 +2,10 @@
 package main
 
 import (
+	"bytes"
 	"context"
+	"encoding/json"
+	"fmt"
 	"errors"
 	"log/slog"
 	"net/http"
@@ -23,6 +26,7 @@ func main() {
 
 	port := envOr("PORT", "8080")
 	var st httpapi.Store = httpapi.NewMemoryStore()
+	var watches httpapi.WatchStore = httpapi.NewMemoryWatches()
 	if dbURL := os.Getenv("DATABASE_URL"); dbURL != "" {
 		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 		pg, err := store.New(ctx, dbURL)
@@ -33,6 +37,7 @@ func main() {
 		}
 		defer pg.Close()
 		st = pg
+		watches = pg
 		logger.Info("using postgres store")
 	} else {
 		logger.Warn("DATABASE_URL not set; using in-memory store (scans lost on restart)")
@@ -42,7 +47,30 @@ func main() {
 	})
 	if origins := os.Getenv("ALLOWED_ORIGINS"); origins != "" {
 		server.AllowedOrigins = strings.Split(origins, ",")
+		server.WebBaseURL = server.AllowedOrigins[0]
 	}
+	server.Watches = watches
+	if v := os.Getenv("PUBLIC_BASE_URL"); v != "" {
+		server.PublicBaseURL = v
+	}
+	if key := os.Getenv("RESEND_API_KEY"); key != "" {
+		from := envOr("MAIL_FROM", "PQC Scanner <onboarding@resend.dev>")
+		server.Mailer = resendMailer(key, from)
+		logger.Info("mailer configured", "provider", "resend")
+	} else {
+		logger.Warn("RESEND_API_KEY not set; watch emails will only be logged")
+	}
+	// Weekly watch scheduler: check hourly. Note Render free tier sleeps
+	// when idle, so checks run when the service is awake; an external
+	// cron pinging /healthz keeps the schedule honest.
+	go func() {
+		ticker := time.NewTicker(time.Hour)
+		defer ticker.Stop()
+		server.RunDueWatches(context.Background())
+		for range ticker.C {
+			server.RunDueWatches(context.Background())
+		}
+	}()
 
 	srv := &http.Server{
 		Addr:              ":" + port,
@@ -74,4 +102,27 @@ func envOr(key, fallback string) string {
 		return v
 	}
 	return fallback
+}
+
+func resendMailer(apiKey, from string) func(to, subject, body string) error {
+	return func(to, subject, body string) error {
+		payload, _ := json.Marshal(map[string]any{
+			"from": from, "to": []string{to}, "subject": subject, "text": body,
+		})
+		req, err := http.NewRequest("POST", "https://api.resend.com/emails", bytes.NewReader(payload))
+		if err != nil {
+			return err
+		}
+		req.Header.Set("Authorization", "Bearer "+apiKey)
+		req.Header.Set("Content-Type", "application/json")
+		resp, err := (&http.Client{Timeout: 15 * time.Second}).Do(req)
+		if err != nil {
+			return err
+		}
+		defer resp.Body.Close()
+		if resp.StatusCode >= 300 {
+			return fmt.Errorf("resend status %d", resp.StatusCode)
+		}
+		return nil
+	}
 }

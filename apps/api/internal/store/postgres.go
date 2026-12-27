@@ -27,6 +27,16 @@ CREATE TABLE IF NOT EXISTS scans (
 );
 CREATE INDEX IF NOT EXISTS scans_host_created_idx ON scans (host, created_at DESC);
 CREATE INDEX IF NOT EXISTS scans_created_idx ON scans (created_at DESC);
+CREATE TABLE IF NOT EXISTS watches (
+	id           UUID PRIMARY KEY,
+	host         TEXT NOT NULL,
+	email        TEXT NOT NULL,
+	token        TEXT NOT NULL UNIQUE,
+	confirmed    BOOLEAN NOT NULL DEFAULT false,
+	created_at   TIMESTAMPTZ NOT NULL DEFAULT now(),
+	last_scan_at TIMESTAMPTZ,
+	UNIQUE (host, email)
+);
 `
 
 type Postgres struct{ pool *pgxpool.Pool }
@@ -155,4 +165,47 @@ func (p *Postgres) ListByHost(ctx context.Context, host string, limit int) ([]*h
 		out = append(out, &rec)
 	}
 	return out, rows.Err()
+}
+
+func (p *Postgres) CreateWatch(ctx context.Context, w *httpapi.Watch) error {
+	_, err := p.pool.Exec(ctx,
+		`INSERT INTO watches (id, host, email, token, created_at) VALUES ($1,$2,$3,$4,$5)
+		 ON CONFLICT (host, email) DO UPDATE SET token=EXCLUDED.token, confirmed=false`,
+		w.ID, w.Host, w.Email, w.Token, w.CreatedAt)
+	return err
+}
+
+func (p *Postgres) ConfirmWatch(ctx context.Context, token string) (bool, error) {
+	tag, err := p.pool.Exec(ctx, `UPDATE watches SET confirmed=true WHERE token=$1`, token)
+	return tag.RowsAffected() > 0, err
+}
+
+func (p *Postgres) DeleteWatch(ctx context.Context, token string) (bool, error) {
+	tag, err := p.pool.Exec(ctx, `DELETE FROM watches WHERE token=$1`, token)
+	return tag.RowsAffected() > 0, err
+}
+
+func (p *Postgres) DueWatches(ctx context.Context, before time.Time, limit int) ([]*httpapi.Watch, error) {
+	rows, err := p.pool.Query(ctx,
+		`SELECT id::text, host, email, token, confirmed, created_at, last_scan_at
+		 FROM watches WHERE confirmed AND (last_scan_at IS NULL OR last_scan_at < $1)
+		 ORDER BY last_scan_at NULLS FIRST LIMIT $2`, before, limit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []*httpapi.Watch
+	for rows.Next() {
+		var w httpapi.Watch
+		if err := rows.Scan(&w.ID, &w.Host, &w.Email, &w.Token, &w.Confirmed, &w.CreatedAt, &w.LastScanAt); err != nil {
+			return nil, err
+		}
+		out = append(out, &w)
+	}
+	return out, rows.Err()
+}
+
+func (p *Postgres) MarkWatchScanned(ctx context.Context, id string, at time.Time) error {
+	_, err := p.pool.Exec(ctx, `UPDATE watches SET last_scan_at=$2 WHERE id=$1`, id, at)
+	return err
 }
