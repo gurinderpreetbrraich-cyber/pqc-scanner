@@ -1,0 +1,128 @@
+// Package store provides Postgres persistence for scan records.
+package store
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"time"
+
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/gurinderpreet/pqc-scanner/internal/httpapi"
+	"github.com/gurinderpreet/pqc-scanner/internal/scan"
+)
+
+const schema = `
+CREATE TABLE IF NOT EXISTS scans (
+	id         UUID PRIMARY KEY,
+	host       TEXT NOT NULL,
+	status     TEXT NOT NULL CHECK (status IN ('queued','running','complete','failed')),
+	report     JSONB,
+	error      TEXT NOT NULL DEFAULT '',
+	created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+	updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS scans_host_created_idx ON scans (host, created_at DESC);
+CREATE INDEX IF NOT EXISTS scans_created_idx ON scans (created_at DESC);
+`
+
+type Postgres struct{ pool *pgxpool.Pool }
+
+// New connects, verifies, and applies the (idempotent) schema.
+func New(ctx context.Context, databaseURL string) (*Postgres, error) {
+	cfg, err := pgxpool.ParseConfig(databaseURL)
+	if err != nil {
+		return nil, fmt.Errorf("parse DATABASE_URL: %w", err)
+	}
+	cfg.MaxConns = 5
+	cfg.MinConns = 0 // scale-to-zero friendly (Neon free tier)
+	cfg.MaxConnIdleTime = 5 * time.Minute
+	pool, err := pgxpool.NewWithConfig(ctx, cfg)
+	if err != nil {
+		return nil, fmt.Errorf("connect postgres: %w", err)
+	}
+	if err := pool.Ping(ctx); err != nil {
+		pool.Close()
+		return nil, fmt.Errorf("ping postgres: %w", err)
+	}
+	if _, err := pool.Exec(ctx, schema); err != nil {
+		pool.Close()
+		return nil, fmt.Errorf("apply schema: %w", err)
+	}
+	return &Postgres{pool: pool}, nil
+}
+
+func (p *Postgres) Close() { p.pool.Close() }
+
+func (p *Postgres) Create(ctx context.Context, rec *httpapi.Record) error {
+	_, err := p.pool.Exec(ctx,
+		`INSERT INTO scans (id, host, status, created_at) VALUES ($1,$2,$3,$4)`,
+		rec.ID, rec.Host, rec.Status, rec.CreatedAt)
+	return err
+}
+
+func (p *Postgres) Get(ctx context.Context, id string) (*httpapi.Record, bool, error) {
+	var rec httpapi.Record
+	var reportJSON []byte
+	err := p.pool.QueryRow(ctx,
+		`SELECT id::text, host, status, report, error, created_at FROM scans WHERE id=$1`, id).
+		Scan(&rec.ID, &rec.Host, &rec.Status, &reportJSON, &rec.Error, &rec.CreatedAt)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, false, nil
+	}
+	if err != nil {
+		return nil, false, err
+	}
+	if len(reportJSON) > 0 {
+		var rep scan.Report
+		if err := json.Unmarshal(reportJSON, &rep); err != nil {
+			return nil, false, fmt.Errorf("decode report: %w", err)
+		}
+		rec.Report = &rep
+	}
+	return &rec, true, nil
+}
+
+// Update loads, mutates, and writes back in one transaction with row lock.
+func (p *Postgres) Update(ctx context.Context, id string, fn func(*httpapi.Record)) error {
+	tx, err := p.pool.Begin(ctx)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback(ctx)
+	var rec httpapi.Record
+	var reportJSON []byte
+	err = tx.QueryRow(ctx,
+		`SELECT id::text, host, status, report, error, created_at FROM scans WHERE id=$1 FOR UPDATE`, id).
+		Scan(&rec.ID, &rec.Host, &rec.Status, &reportJSON, &rec.Error, &rec.CreatedAt)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	if len(reportJSON) > 0 {
+		var rep scan.Report
+		if err := json.Unmarshal(reportJSON, &rep); err != nil {
+			return err
+		}
+		rec.Report = &rep
+	}
+	fn(&rec)
+	var out []byte
+	if rec.Report != nil {
+		out, err = json.Marshal(rec.Report)
+		if err != nil {
+			return err
+		}
+	}
+	if _, err := tx.Exec(ctx,
+		`UPDATE scans SET host=$2, status=$3, report=$4, error=$5, updated_at=now() WHERE id=$1`,
+		rec.ID, rec.Host, rec.Status, out, rec.Error); err != nil {
+		return err
+	}
+	return tx.Commit(ctx)
+}
