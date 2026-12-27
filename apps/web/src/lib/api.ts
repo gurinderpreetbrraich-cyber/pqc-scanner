@@ -1,4 +1,4 @@
-import type { components } from "./api-types";
+import type { components, paths } from "./api-types";
 
 export type ScanReport = components["schemas"]["ScanReport"];
 export type Finding = components["schemas"]["Finding"];
@@ -27,5 +27,16 @@ export async function getScan(scanId: string): Promise<ScanReport> {
     cache: "no-store",
   });
   if (!res.ok) throw new Error(`Could not load scan (${res.status})`);
+  return res.json();
+}
+
+export type DomainHistory =
+  paths["/v1/domains/{host}/scans"]["get"]["responses"]["200"]["content"]["application/json"];
+
+export async function getDomainHistory(host: string): Promise<DomainHistory> {
+  const res = await fetch(`${API_BASE}/v1/domains/${encodeURIComponent(host)}/scans`, {
+    cache: "no-store",
+  });
+  if (!res.ok) throw new Error(`History request failed (${res.status})`);
   return res.json();
 }

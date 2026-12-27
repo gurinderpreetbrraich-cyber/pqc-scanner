@@ -38,6 +38,56 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/domains/{host}/scans": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Scan history for a domain, newest first */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    host: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description History entries */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            host: string;
+                            scans: {
+                                scan_id: string;
+                                status: string;
+                                /** Format: date-time */
+                                created_at: string;
+                                score?: number;
+                                quantum_safe_key_exchange?: boolean;
+                                verdict?: string;
+                            }[];
+                        };
+                    };
+                };
+                400: components["responses"]["BadRequest"];
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -71,6 +121,15 @@ export interface components {
             unknowns: string[];
             /** Format: date-time */
             scanned_at?: string;
+            change?: {
+                previous_scan_id?: string;
+                /** Format: date-time */
+                previous_scanned_at?: string;
+                score_delta?: number;
+                /** @enum {string} */
+                quantum_safe_change?: "gained" | "lost" | "unchanged";
+                regression?: boolean;
+            };
             probes?: {
                 name: string;
                 success: boolean;

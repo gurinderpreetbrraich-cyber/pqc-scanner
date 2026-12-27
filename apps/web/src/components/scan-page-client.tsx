@@ -2,13 +2,14 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import { getScan, type ScanReport } from "@/lib/api";
+import { getScan, getDomainHistory, type ScanReport, type DomainHistory } from "@/lib/api";
 import { Report } from "@/components/report";
 
 export function ScanPageClient({ scanId }: { scanId: string }) {
   const [report, setReport] = useState<ScanReport | null>(null);
   const [error, setError] = useState("");
   const [copied, setCopied] = useState(false);
+  const [history, setHistory] = useState<DomainHistory | null>(null);
 
   useEffect(() => {
     let cancelled = false;
@@ -17,7 +18,12 @@ export function ScanPageClient({ scanId }: { scanId: string }) {
         try {
           const result = await getScan(scanId);
           if (result.status === "complete") {
-            if (!cancelled) setReport(result);
+            if (!cancelled) {
+              setReport(result);
+              getDomainHistory(result.host)
+                .then((h) => { if (!cancelled) setHistory(h); })
+                .catch(() => {});
+            }
             return;
           }
           if (result.status === "failed") {
@@ -65,7 +71,37 @@ export function ScanPageClient({ scanId }: { scanId: string }) {
 
       <div className="mt-8">
         {report ? (
-          <Report report={report} />
+          <>
+            <Report report={report} />
+            {history && history.scans.length > 1 && (
+              <section className="mt-12 print:hidden">
+                <h3 className="font-mono text-[11px] font-semibold uppercase tracking-[0.18em] text-zinc-500">
+                  History · {history.host}
+                </h3>
+                <div className="mt-3">
+                  {history.scans.map((entry) => (
+                    <a
+                      key={entry.scan_id}
+                      href={`/scans/${entry.scan_id}`}
+                      className={`grid grid-cols-[1fr_auto_auto] gap-4 border-b border-rule py-3 font-mono text-sm transition-colors hover:text-signal ${
+                        entry.scan_id === scanId ? "text-signal" : ""
+                      }`}
+                    >
+                      <span>{entry.created_at.slice(0, 16).replace("T", " ")} UTC</span>
+                      <span>{entry.score != null ? `${entry.score}/100` : entry.status}</span>
+                      <span className={entry.quantum_safe_key_exchange ? "text-signal" : "text-amber-600 dark:text-amber-400"}>
+                        {entry.quantum_safe_key_exchange == null
+                          ? "—"
+                          : entry.quantum_safe_key_exchange
+                            ? "ML-KEM"
+                            : "classical"}
+                      </span>
+                    </a>
+                  ))}
+                </div>
+              </section>
+            )}
+          </>
         ) : error ? (
           <p role="alert" className="rounded-lg bg-red-50 px-4 py-3 text-sm text-red-800 dark:bg-red-950 dark:text-red-200">
             {error}

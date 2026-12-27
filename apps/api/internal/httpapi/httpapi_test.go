@@ -160,3 +160,64 @@ func TestRateLimit(t *testing.T) {
 		}
 	}
 }
+
+func TestHistoryAndRegression(t *testing.T) {
+	store := NewMemoryStore()
+	scores := []int{89, 40}
+	safe := []bool{true, false}
+	call := 0
+	srv := New(store, func(_ context.Context, host, port string) (*scan.Report, error) {
+		r := &scan.Report{Host: host, Port: port, Score: scores[call], QuantumSafeKE: safe[call]}
+		call++
+		return r, nil
+	})
+	h := srv.Handler()
+	ids := make([]string, 2)
+	for i := range ids {
+		req := httptest.NewRequest("POST", "/v1/scans", strings.NewReader(`{"host":"example.com"}`))
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, req)
+		var accepted struct {
+			ScanID string `json:"scan_id"`
+		}
+		if err := json.NewDecoder(rec.Body).Decode(&accepted); err != nil {
+			t.Fatal(err)
+		}
+		ids[i] = accepted.ScanID
+		// wait for async scan
+		for j := 0; j < 100; j++ {
+			r, _, _ := store.Get(context.Background(), ids[i])
+			if r != nil && r.Status == StatusComplete {
+				break
+			}
+			time.Sleep(10 * time.Millisecond)
+		}
+	}
+	// second scan must report regression vs first
+	req := httptest.NewRequest("GET", "/v1/scans/"+ids[1], nil)
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, req)
+	var body struct {
+		Change *Change `json:"change"`
+	}
+	if err := json.NewDecoder(rec.Body).Decode(&body); err != nil {
+		t.Fatal(err)
+	}
+	if body.Change == nil || !body.Change.Regression ||
+		body.Change.QuantumSafeChange != "lost" || body.Change.ScoreDelta != -49 {
+		t.Fatalf("bad change: %+v", body.Change)
+	}
+	// history endpoint lists both, newest first
+	req = httptest.NewRequest("GET", "/v1/domains/example.com/scans", nil)
+	rec = httptest.NewRecorder()
+	h.ServeHTTP(rec, req)
+	var hist struct {
+		Scans []historyEntry `json:"scans"`
+	}
+	if err := json.NewDecoder(rec.Body).Decode(&hist); err != nil {
+		t.Fatal(err)
+	}
+	if len(hist.Scans) != 2 || hist.Scans[0].ScanID != ids[1] {
+		t.Fatalf("bad history: %+v", hist.Scans)
+	}
+}

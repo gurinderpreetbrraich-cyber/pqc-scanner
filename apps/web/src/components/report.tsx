@@ -42,6 +42,20 @@ export function Report({ report }: { report: ScanReport }) {
               Scanned {new Date(report.scanned_at).toISOString().slice(0, 16).replace("T", " ")} UTC
             </p>
           )}
+          {report.change && (
+            <p className={`mt-3 font-mono text-[11px] uppercase tracking-[0.14em] ${
+              report.change.regression
+                ? "text-red-600 dark:text-red-400"
+                : "text-zinc-500"
+            }`}>
+              {report.change.regression ? "Regression" : "Change"} since{" "}
+              {report.change.previous_scanned_at?.slice(0, 10)}: score{" "}
+              {(report.change.score_delta ?? 0) >= 0 ? "+" : ""}
+              {report.change.score_delta}
+              {report.change.quantum_safe_change !== "unchanged" &&
+                ` · quantum-safe ${report.change.quantum_safe_change}`}
+            </p>
+          )}
           <span className={`mt-3 block font-mono text-[11px] font-semibold uppercase tracking-[0.14em] ${
             report.quantum_safe_key_exchange
               ? severityStyles.good
