@@ -37,7 +37,7 @@ func TestSession(t *testing.T) {
 	}
 	now := time.Now().Unix()
 	for name, override := range map[string]jwt.MapClaims{
-		"valid": {}, "issuer": {"iss": app}, "party": {"azp": issuer}, "expired": {"exp": now - 1}, "pending": {"sts": "pending"}, "no user": {"sub": ""}, "no session": {"sid": ""}, "future": {"nbf": now + 60}, "missing expiration": {"exp": nil},
+		"valid": {}, "team": {"o": map[string]string{"id": "org_a", "rol": "admin"}}, "unsupported": {"o": map[string]string{"id": "org_a", "rol": "owner"}}, "missing role": {"o": map[string]string{"id": "org_a"}}, "issuer": {"iss": app}, "party": {"azp": issuer}, "expired": {"exp": now - 1}, "pending": {"sts": "pending"}, "no user": {"sub": ""}, "no session": {"sid": ""}, "future": {"nbf": now + 60}, "missing expiration": {"exp": nil},
 	} {
 		t.Run(name, func(t *testing.T) {
 			c := jwt.MapClaims{"iss": issuer, "sub": "user_1", "sid": "session", "azp": app, "iat": now, "nbf": now - 1, "exp": now + 60}
@@ -49,11 +49,15 @@ func TestSession(t *testing.T) {
 				t.Fatal(err)
 			}
 			id, err := verify(raw)
-			if name == "valid" {
-				if err != nil || id != issuer+"|user_1" {
+			if name == "team" {
+				if err != nil || id.Org != "org_a" || id.Role != "admin" || id.Scope != "team:"+issuer+"|org_a" {
+					t.Fatal("incorrect team claims")
+				}
+			} else if name == "valid" {
+				if err != nil || id.Scope != issuer+"|user_1" {
 					t.Fatal("valid identity rejected")
 				}
-			} else if err == nil || id != "" {
+			} else if err == nil || id.Scope != "" {
 				t.Fatal("invalid session accepted")
 			}
 		})
@@ -101,11 +105,11 @@ func exercise(t *testing.T, st httpapi.Store) {
 	}
 	request("", "GET", path, 503)
 	prefix := time.Now().UTC().Format(time.RFC3339Nano)
-	srv.Verify = func(raw string) (string, error) {
+	srv.Verify = func(raw string) (httpapi.Identity, error) {
 		if raw == "alice" || raw == "bob" {
-			return prefix + raw, nil
+			return httpapi.Identity{Scope: prefix + raw, Role: "owner"}, nil
 		}
-		return "", nil
+		return httpapi.Identity{}, nil
 	}
 	request("", "GET", path, 401)
 	request("invalid", "POST", path, 401)

@@ -32,3 +32,19 @@ test("private creation uses bearer auth and never retries publicly", async (t) =
   await assert.rejects(workspaceRequest(async () => "fixture", "", { host: "a.example" }), /expired/);
   assert.equal(fetch.mock.callCount(), 1);
 });
+
+test("monitor requests bind to the expected organization", async (t) => {
+  const requests = [];
+  t.mock.method(globalThis, "fetch", async (url, options) => {
+    assert.equal(options.headers["X-Workspace"], "org_team");
+    requests.push([options.method, new URL(url).pathname]);
+    return new Response(null, { status: options.method === "POST" ? 201 : 204 });
+  });
+  const token = async () => "test-session";
+  await workspaceRequest(token, "", { orgId: "org_team", monitor: true, host: "api.example.org" });
+  await workspaceRequest(token, "/id", { orgId: "org_team", monitor: true, remove: true });
+  assert.deepEqual(requests, [
+    ["POST", "/v1/workspace/monitors"],
+    ["DELETE", "/v1/workspace/monitors/id"],
+  ]);
+});

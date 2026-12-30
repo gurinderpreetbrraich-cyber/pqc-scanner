@@ -71,10 +71,13 @@ paths:
         "400": { $ref: "#/components/responses/BadRequest" }
 
   /v1/workspace/scans:
+    parameters:
+      - { $ref: "#/components/parameters/ActiveWorkspace" }
     get:
-      summary: Latest 50 scans in the authenticated personal workspace
+      summary: Latest 50 scans in the active private workspace
       security: [{ ClerkSession: [] }]
       responses:
+        "403": { description: Role or active workspace mismatch }
         "401": { description: Session missing or invalid }
         "503": { description: Authentication not configured }
         "200":
@@ -103,6 +106,7 @@ paths:
                 host: { type: string, example: cloudflare.com }
                 port: { type: string, example: "443" }
       responses:
+        "403": { description: Role or active workspace mismatch }
         "401": { description: Session missing or invalid }
         "503": { description: Authentication not configured }
         "202":
@@ -114,6 +118,8 @@ paths:
         "400": { $ref: "#/components/responses/BadRequest" }
         "429": { $ref: "#/components/responses/RateLimited" }
   /v1/workspace/scans/{scanId}:
+    parameters:
+      - { $ref: "#/components/parameters/ActiveWorkspace" }
     get:
       security: [{ ClerkSession: [] }]
       summary: Get a scan report
@@ -124,6 +130,7 @@ paths:
           required: true
           schema: { type: string, format: uuid }
       responses:
+        "403": { description: Role or active workspace mismatch }
         "401": { description: Session missing or invalid }
         "503": { description: Authentication not configured }
         "200":
@@ -142,6 +149,8 @@ paths:
                       error: { type: string }
         "404": { $ref: "#/components/responses/NotFound" }
   /v1/workspace/domains/{host}/scans:
+    parameters:
+      - { $ref: "#/components/parameters/ActiveWorkspace" }
     get:
       security: [{ ClerkSession: [] }]
       summary: Scan history for a domain, newest first
@@ -151,6 +160,7 @@ paths:
           required: true
           schema: { type: string }
       responses:
+        "403": { description: Role or active workspace mismatch }
         "401": { description: Session missing or invalid }
         "503": { description: Authentication not configured }
         "200":
@@ -167,6 +177,62 @@ paths:
                     items:
                       $ref: "#/components/schemas/HistoryEntry"
         "400": { $ref: "#/components/responses/BadRequest" }
+
+
+  /v1/workspace/monitors:
+    parameters:
+      - { $ref: "#/components/parameters/ActiveWorkspace" }
+    get:
+      summary: List the active workspace's weekly monitors
+      security: [{ ClerkSession: [] }]
+      responses:
+        "200":
+          description: Private monitors
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/Monitor" }
+        "401": { description: Invalid session }
+        "403": { description: Workspace mismatch }
+        "503": { description: Monitoring unavailable }
+    post:
+      summary: Schedule a weekly private check as owner or admin
+      security: [{ ClerkSession: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [host]
+              properties:
+                host: { type: string }
+      responses:
+        "201": { description: Monitor created }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { description: Invalid session }
+        "403": { description: Admin required }
+        "409": { description: Already monitored }
+        "429": { $ref: "#/components/responses/RateLimited" }
+        "503": { description: Monitoring unavailable }
+  /v1/workspace/monitors/{id}:
+    parameters:
+      - { $ref: "#/components/parameters/ActiveWorkspace" }
+    delete:
+      summary: Stop a private monitor without deleting reports
+      security: [{ ClerkSession: [] }]
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        "204": { description: Monitor removed }
+        "401": { description: Invalid session }
+        "403": { description: Admin required }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "503": { description: Monitoring unavailable }
 
   /v1/watches:
     post:
@@ -240,6 +306,12 @@ paths:
         "503": { $ref: "#/components/responses/WatchError" }
 
 components:
+  parameters:
+    ActiveWorkspace:
+      name: X-Workspace
+      in: header
+      description: Must match the verified active Clerk organization. Omit for personal accounts.
+      schema: { type: string }
   securitySchemes:
     ClerkSession:
       type: http
@@ -267,6 +339,15 @@ components:
         application/json:
           schema: { $ref: "#/components/schemas/Error" }
   schemas:
+    Monitor:
+      type: object
+      required: [id, host, next_run, state]
+      properties:
+        id: { type: string, format: uuid }
+        host: { type: string }
+        next_run: { type: string, format: date-time }
+        state: { type: string, enum: [scheduled, running, baseline, stable, regression, retry] }
+        scan_id: { type: string, format: uuid }
     HistoryEntry:
       type: object
       required: [host, scan_id, status, created_at]

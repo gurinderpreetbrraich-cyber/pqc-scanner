@@ -6,15 +6,20 @@ export type Token = () => Promise<string | null>;
 export async function workspaceRequest<T>(
   getToken: Token,
   path: string,
-  options: { host?: string; signal?: AbortSignal } = {},
+  options: { host?: string; signal?: AbortSignal; orgId?: string; monitor?: boolean; remove?: boolean } = {},
 ): Promise<T> {
   const token = await getToken();
   if (!token) throw new Error("Sign in again to continue.");
   const base = process.env.NEXT_PUBLIC_API_BASE_URL ?? "http://localhost:8080";
-  const response = await fetch(`${base}/v1/workspace/scans${path}`, {
-    method: options.host ? "POST" : "GET",
+  const resource = options.monitor ? "monitors" : "scans";
+  const response = await fetch(`${base}/v1/workspace/${resource}${path}`, {
+    method: options.remove ? "DELETE" : options.host ? "POST" : "GET",
     body: options.host ? JSON.stringify({ host: options.host }) : undefined,
-    headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
+    headers: {
+      Authorization: `Bearer ${token}`,
+      "Content-Type": "application/json",
+      ...(options.orgId ? { "X-Workspace": options.orgId } : {}),
+    },
     cache: "no-store",
     redirect: "error",
     signal: options.signal,
@@ -25,6 +30,7 @@ export async function workspaceRequest<T>(
     const body = await response.json().catch(() => null);
     throw new Error(body?.error ?? "Could not load your workspace.");
   }
+  if (response.status === 201 || response.status === 204) return undefined as T;
   return response.json();
 }
 

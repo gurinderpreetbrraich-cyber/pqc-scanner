@@ -36,6 +36,16 @@ CREATE TABLE IF NOT EXISTS workspace_scans (
 );
 CREATE INDEX IF NOT EXISTS workspace_recent ON workspace_scans(workspace, created_at DESC);
 CREATE INDEX IF NOT EXISTS workspace_host_recent ON workspace_scans(workspace, host, created_at DESC);
+CREATE TABLE IF NOT EXISTS private_monitors (
+ id UUID PRIMARY KEY,
+ workspace TEXT NOT NULL CHECK(workspace <> ''),
+ host TEXT NOT NULL,
+ next_run TIMESTAMPTZ NOT NULL,
+ state TEXT NOT NULL,
+ scan_id TEXT NOT NULL DEFAULT '',
+ UNIQUE(workspace,host)
+);
+CREATE INDEX IF NOT EXISTS private_monitors_due ON private_monitors(next_run);
 CREATE TABLE IF NOT EXISTS watches (
 	id           UUID PRIMARY KEY,
 	host         TEXT NOT NULL,
