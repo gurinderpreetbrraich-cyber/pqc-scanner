@@ -67,16 +67,105 @@ paths:
                   scans:
                     type: array
                     items:
-                      type: object
-                      required: [scan_id, status, created_at]
-                      properties:
-                        scan_id: { type: string }
-                        status: { type: string }
-                        created_at: { type: string, format: date-time }
-                        score: { type: integer }
-                        quantum_safe_key_exchange: { type: boolean }
-                        inconclusive: { type: boolean, description: "When true ignore the numeric score and exclude this result from comparisons." }
-                        verdict: { type: string }
+                      $ref: "#/components/schemas/HistoryEntry"
+        "400": { $ref: "#/components/responses/BadRequest" }
+
+  /v1/workspace/scans:
+    get:
+      summary: Latest 50 scans in the authenticated personal workspace
+      security: [{ ClerkSession: [] }]
+      responses:
+        "401": { description: Session missing or invalid }
+        "503": { description: Authentication not configured }
+        "200":
+          description: Newest first
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [scans]
+                properties:
+                  scans:
+                    type: array
+                    items: { $ref: "#/components/schemas/HistoryEntry" }
+    post:
+      security: [{ ClerkSession: [] }]
+      summary: Start a scan for a public host
+      operationId: createPrivateScan
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [host]
+              properties:
+                host: { type: string, example: cloudflare.com }
+                port: { type: string, example: "443" }
+      responses:
+        "401": { description: Session missing or invalid }
+        "503": { description: Authentication not configured }
+        "202":
+          description: Scan accepted
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ScanAccepted"
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "429": { $ref: "#/components/responses/RateLimited" }
+  /v1/workspace/scans/{scanId}:
+    get:
+      security: [{ ClerkSession: [] }]
+      summary: Get a scan report
+      operationId: getPrivateScan
+      parameters:
+        - name: scanId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        "401": { description: Session missing or invalid }
+        "503": { description: Authentication not configured }
+        "200":
+          description: Scan report
+          content:
+            application/json:
+              schema:
+                oneOf:
+                  - { $ref: "#/components/schemas/ScanReport" }
+                  - type: object
+                    required: [scan_id, status, host]
+                    properties:
+                      scan_id: { type: string }
+                      status: { type: string, enum: [queued, running, failed] }
+                      host: { type: string }
+                      error: { type: string }
+        "404": { $ref: "#/components/responses/NotFound" }
+  /v1/workspace/domains/{host}/scans:
+    get:
+      security: [{ ClerkSession: [] }]
+      summary: Scan history for a domain, newest first
+      parameters:
+        - name: host
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        "401": { description: Session missing or invalid }
+        "503": { description: Authentication not configured }
+        "200":
+          description: History entries
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [host, scans]
+                properties:
+                  host: { type: string }
+                  scans:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/HistoryEntry"
         "400": { $ref: "#/components/responses/BadRequest" }
 
   /v1/watches:
@@ -151,6 +240,11 @@ paths:
         "503": { $ref: "#/components/responses/WatchError" }
 
 components:
+  securitySchemes:
+    ClerkSession:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
   responses:
     WatchError:
       description: Could not process the watch or submit confirmation mail
@@ -173,6 +267,18 @@ components:
         application/json:
           schema: { $ref: "#/components/schemas/Error" }
   schemas:
+    HistoryEntry:
+      type: object
+      required: [host, scan_id, status, created_at]
+      properties:
+        host: { type: string }
+        scan_id: { type: string }
+        status: { type: string }
+        created_at: { type: string, format: date-time }
+        score: { type: integer }
+        quantum_safe_key_exchange: { type: boolean }
+        inconclusive: { type: boolean, description: "When true ignore the numeric score and exclude this result from comparisons." }
+        verdict: { type: string }
     Error:
       type: object
       required: [error]

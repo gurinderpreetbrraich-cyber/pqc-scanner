@@ -246,7 +246,7 @@ func (s *Server) runWatch(ctx context.Context, watch *Watch) {
 		s.logger.Error("watch scan create failed", "err", err)
 		return
 	}
-	s.run(id, watch.Host, "443")
+	s.run(ctx, id, watch.Host, "443")
 
 	done, ok, err := s.Store.Get(ctx, id)
 	if err != nil || !ok || done.Status != StatusComplete || done.Report == nil {

@@ -65,21 +65,137 @@ export interface paths {
                     content: {
                         "application/json": {
                             host: string;
-                            scans: {
-                                scan_id: string;
-                                status: string;
-                                /** Format: date-time */
-                                created_at: string;
-                                score?: number;
-                                quantum_safe_key_exchange?: boolean;
-                                /** @description When true ignore the numeric score and exclude this result from comparisons. */
-                                inconclusive?: boolean;
-                                verdict?: string;
-                            }[];
+                            scans: components["schemas"]["HistoryEntry"][];
                         };
                     };
                 };
                 400: components["responses"]["BadRequest"];
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/workspace/scans": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Latest 50 scans in the authenticated personal workspace */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Newest first */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            scans: components["schemas"]["HistoryEntry"][];
+                        };
+                    };
+                };
+                /** @description Session missing or invalid */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Authentication not configured */
+                503: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        put?: never;
+        /** Start a scan for a public host */
+        post: operations["createPrivateScan"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/workspace/scans/{scanId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get a scan report */
+        get: operations["getPrivateScan"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/workspace/domains/{host}/scans": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Scan history for a domain, newest first */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    host: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description History entries */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            host: string;
+                            scans: components["schemas"]["HistoryEntry"][];
+                        };
+                    };
+                };
+                400: components["responses"]["BadRequest"];
+                /** @description Session missing or invalid */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Authentication not configured */
+                503: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
             };
         };
         put?: never;
@@ -230,6 +346,18 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        HistoryEntry: {
+            host: string;
+            scan_id: string;
+            status: string;
+            /** Format: date-time */
+            created_at: string;
+            score?: number;
+            quantum_safe_key_exchange?: boolean;
+            /** @description When true ignore the numeric score and exclude this result from comparisons. */
+            inconclusive?: boolean;
+            verdict?: string;
+        };
         Error: {
             error: string;
         };
@@ -393,6 +521,94 @@ export interface operations {
                 };
             };
             404: components["responses"]["NotFound"];
+        };
+    };
+    createPrivateScan: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @example cloudflare.com */
+                    host: string;
+                    /** @example 443 */
+                    port?: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Scan accepted */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ScanAccepted"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            /** @description Session missing or invalid */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            429: components["responses"]["RateLimited"];
+            /** @description Authentication not configured */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    getPrivateScan: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                scanId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Scan report */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ScanReport"] | {
+                        scan_id: string;
+                        /** @enum {string} */
+                        status: "queued" | "running" | "failed";
+                        host: string;
+                        error?: string;
+                    };
+                };
+            };
+            /** @description Session missing or invalid */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: components["responses"]["NotFound"];
+            /** @description Authentication not configured */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
         };
     };
 }
