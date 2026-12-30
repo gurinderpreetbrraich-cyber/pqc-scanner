@@ -179,6 +179,86 @@ paths:
         "400": { $ref: "#/components/responses/BadRequest" }
 
 
+  /v1/workspace/settings:
+    parameters:
+      - { $ref: "#/components/parameters/ActiveWorkspace" }
+    get:
+      summary: Preferences and subscription for the signed-in member
+      security: [{ ClerkSession: [] }]
+      responses:
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/WorkspaceSettings" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { description: Invalid session }
+        "403": { description: Access denied }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "429": { $ref: "#/components/responses/RateLimited" }
+        "503": { description: Workspace unavailable }
+    post:
+      summary: Update personal preferences for this workspace
+      security: [{ ClerkSession: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/Preferences" }
+      responses:
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/WorkspaceSettings" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { description: Invalid session }
+        "403": { description: Access denied }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "429": { $ref: "#/components/responses/RateLimited" }
+        "503": { description: Workspace unavailable }
+  /v1/workspace/audit:
+    parameters:
+      - { $ref: "#/components/parameters/ActiveWorkspace" }
+    get:
+      summary: Latest 100 workspace actions for owners and administrators
+      security: [{ ClerkSession: [] }]
+      responses:
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ActivityLog" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { description: Invalid session }
+        "403": { description: Access denied }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "429": { $ref: "#/components/responses/RateLimited" }
+        "503": { description: Workspace unavailable }
+  /v1/workspace/scans/{scanId}/plan:
+    parameters:
+      - { $ref: "#/components/parameters/ActiveWorkspace" }
+      - { name: scanId, in: path, required: true, schema: { type: string, format: uuid } }
+    post:
+      summary: Build an evidence-linked migration plan for a completed scan
+      security: [{ ClerkSession: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/PlanRequest" }
+      responses:
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/MigrationPlan" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { description: Invalid session }
+        "403": { description: Access denied }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "429": { $ref: "#/components/responses/RateLimited" }
+        "503": { description: Workspace unavailable }
   /v1/workspace/monitors:
     parameters:
       - { $ref: "#/components/parameters/ActiveWorkspace" }
@@ -339,6 +419,59 @@ components:
         application/json:
           schema: { $ref: "#/components/schemas/Error" }
   schemas:
+    Preferences:
+      type: object
+      additionalProperties: false
+      required: [onboarded, regressions, retries]
+      properties:
+        onboarded: { type: boolean }
+        regressions: { type: boolean }
+        retries: { type: boolean }
+    WorkspaceSettings:
+      type: object
+      required: [preferences, plan, billing, ai_enabled, ai_entitled]
+      properties:
+        preferences: { $ref: "#/components/schemas/Preferences" }
+        plan: { type: string }
+        billing: { type: boolean }
+        ai_enabled: { type: boolean }
+        ai_entitled: { type: boolean }
+    ActivityLog:
+      type: object
+      required: [events]
+      properties:
+        events:
+          type: array
+          items:
+            type: object
+            required: [at, actor, action, status, resource]
+            properties:
+              at: { type: string, format: date-time }
+              actor: { type: string }
+              action: { type: string }
+              status: { type: integer }
+              resource: { type: string }
+    PlanRequest:
+      type: object
+      additionalProperties: false
+      required: [ai]
+      properties:
+        ai: { type: boolean }
+    MigrationPlan:
+      type: object
+      required: [source, steps]
+      properties:
+        source: { type: string, enum: [template, ai, fallback, inconclusive] }
+        steps:
+          type: array
+          items:
+            type: object
+            required: [phase, owner, action, finding]
+            properties:
+              phase: { type: string }
+              owner: { type: string }
+              action: { type: string }
+              finding: { type: integer, description: One-based finding number or zero for a verification step }
     Monitor:
       type: object
       required: [id, host, next_run, state]

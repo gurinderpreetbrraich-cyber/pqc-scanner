@@ -109,6 +109,9 @@ func (s *MemoryStore) ListByHost(ctx context.Context, host string, limit int) ([
 type Scanner func(ctx context.Context, host, port string) (*scan.Report, error)
 
 type Server struct {
+	Accounts Accounts
+	Billing  bool
+	Planner  Planner
 	Monitors MonitorStore
 	Verify   VerifySession
 	Store    Store
@@ -132,7 +135,7 @@ type Server struct {
 
 func New(store Store, scanner Scanner) *Server {
 	return &Server{
-		Store:          store,
+		Store: store, Accounts: NewMemoryAccounts(),
 		Scan:           scanner,
 		AllowedOrigins: []string{"http://localhost:3000"},
 		PublicBaseURL:  "http://localhost:8080",
@@ -154,6 +157,10 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /v1/watches/confirm", s.confirmWatch)
 	mux.HandleFunc("GET /v1/watches/unsubscribe", s.deleteWatch)
 	private := http.NewServeMux()
+	private.HandleFunc("GET /v1/workspace/settings", s.settings)
+	private.HandleFunc("POST /v1/workspace/settings", s.settings)
+	private.HandleFunc("GET /v1/workspace/audit", s.auditLog)
+	private.HandleFunc("POST /v1/workspace/scans/{scanId}/plan", s.plan)
 	private.HandleFunc("GET /v1/workspace/monitors", s.monitors)
 	private.HandleFunc("POST /v1/workspace/monitors", s.monitors)
 	private.HandleFunc("DELETE /v1/workspace/monitors/{id}", s.monitors)

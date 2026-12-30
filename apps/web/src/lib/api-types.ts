@@ -235,6 +235,263 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/workspace/settings": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Must match the verified active Clerk organization. Omit for personal accounts. */
+                "X-Workspace"?: components["parameters"]["ActiveWorkspace"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        /** Preferences and subscription for the signed-in member */
+        get: {
+            parameters: {
+                query?: never;
+                header?: {
+                    /** @description Must match the verified active Clerk organization. Omit for personal accounts. */
+                    "X-Workspace"?: components["parameters"]["ActiveWorkspace"];
+                };
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Success */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["WorkspaceSettings"];
+                    };
+                };
+                400: components["responses"]["BadRequest"];
+                /** @description Invalid session */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Access denied */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                404: components["responses"]["NotFound"];
+                429: components["responses"]["RateLimited"];
+                /** @description Workspace unavailable */
+                503: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        put?: never;
+        /** Update personal preferences for this workspace */
+        post: {
+            parameters: {
+                query?: never;
+                header?: {
+                    /** @description Must match the verified active Clerk organization. Omit for personal accounts. */
+                    "X-Workspace"?: components["parameters"]["ActiveWorkspace"];
+                };
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["Preferences"];
+                };
+            };
+            responses: {
+                /** @description Success */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["WorkspaceSettings"];
+                    };
+                };
+                400: components["responses"]["BadRequest"];
+                /** @description Invalid session */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Access denied */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                404: components["responses"]["NotFound"];
+                429: components["responses"]["RateLimited"];
+                /** @description Workspace unavailable */
+                503: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/workspace/audit": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Must match the verified active Clerk organization. Omit for personal accounts. */
+                "X-Workspace"?: components["parameters"]["ActiveWorkspace"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        /** Latest 100 workspace actions for owners and administrators */
+        get: {
+            parameters: {
+                query?: never;
+                header?: {
+                    /** @description Must match the verified active Clerk organization. Omit for personal accounts. */
+                    "X-Workspace"?: components["parameters"]["ActiveWorkspace"];
+                };
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Success */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ActivityLog"];
+                    };
+                };
+                400: components["responses"]["BadRequest"];
+                /** @description Invalid session */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Access denied */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                404: components["responses"]["NotFound"];
+                429: components["responses"]["RateLimited"];
+                /** @description Workspace unavailable */
+                503: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/workspace/scans/{scanId}/plan": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Must match the verified active Clerk organization. Omit for personal accounts. */
+                "X-Workspace"?: components["parameters"]["ActiveWorkspace"];
+            };
+            path: {
+                scanId: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Build an evidence-linked migration plan for a completed scan */
+        post: {
+            parameters: {
+                query?: never;
+                header?: {
+                    /** @description Must match the verified active Clerk organization. Omit for personal accounts. */
+                    "X-Workspace"?: components["parameters"]["ActiveWorkspace"];
+                };
+                path: {
+                    scanId: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["PlanRequest"];
+                };
+            };
+            responses: {
+                /** @description Success */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["MigrationPlan"];
+                    };
+                };
+                400: components["responses"]["BadRequest"];
+                /** @description Invalid session */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Access denied */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                404: components["responses"]["NotFound"];
+                429: components["responses"]["RateLimited"];
+                /** @description Workspace unavailable */
+                503: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/workspace/monitors": {
         parameters: {
             query?: never;
@@ -559,6 +816,42 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        Preferences: {
+            onboarded: boolean;
+            regressions: boolean;
+            retries: boolean;
+        };
+        WorkspaceSettings: {
+            preferences: components["schemas"]["Preferences"];
+            plan: string;
+            billing: boolean;
+            ai_enabled: boolean;
+            ai_entitled: boolean;
+        };
+        ActivityLog: {
+            events: {
+                /** Format: date-time */
+                at: string;
+                actor: string;
+                action: string;
+                status: number;
+                resource: string;
+            }[];
+        };
+        PlanRequest: {
+            ai: boolean;
+        };
+        MigrationPlan: {
+            /** @enum {string} */
+            source: "template" | "ai" | "fallback" | "inconclusive";
+            steps: {
+                phase: string;
+                owner: string;
+                action: string;
+                /** @description One-based finding number or zero for a verification step */
+                finding: number;
+            }[];
+        };
         Monitor: {
             /** Format: uuid */
             id: string;

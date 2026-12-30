@@ -25,6 +25,7 @@ func main() {
 	slog.SetDefault(logger)
 
 	port := envOr("PORT", "8080")
+	var accounts httpapi.Accounts
 	var st httpapi.Store = httpapi.NewMemoryStore()
 	var monitors httpapi.MonitorStore = httpapi.NewMemoryMonitors()
 	var watches httpapi.WatchStore = httpapi.NewMemoryWatches()
@@ -38,6 +39,7 @@ func main() {
 		}
 		defer pg.Close()
 		st = pg
+		accounts = pg
 		watches = pg
 		monitors = pg
 		logger.Info("using postgres store")
@@ -59,6 +61,13 @@ func main() {
 			os.Exit(1)
 		}
 		server.Verify = verify
+	}
+	if accounts != nil {
+		server.Accounts = accounts
+	}
+	server.Billing = os.Getenv("CLERK_BILLING_ENABLED") == "true"
+	if key, model := os.Getenv("LLM_API_KEY"), os.Getenv("LLM_MODEL"); key != "" && model != "" {
+		server.Planner = httpapi.OpenAIPlanner(key, model)
 	}
 	server.Monitors = monitors
 	server.Watches = watches
