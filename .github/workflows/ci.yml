@@ -11,6 +11,20 @@ jobs:
   api:
     name: Go API (vet + test)
     runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_USER: pqc
+          POSTGRES_PASSWORD: pqc_ci_only
+          POSTGRES_DB: pqc_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U pqc -d pqc_test"
+          --health-interval 5s --health-timeout 3s --health-retries 10
+    env:
+      TEST_DATABASE_URL: postgres://pqc:pqc_ci_only@localhost:5432/pqc_test?sslmode=disable
     defaults:
       run:
         working-directory: apps/api
@@ -35,27 +49,14 @@ jobs:
         working-directory: apps/web
     steps:
       - uses: actions/checkout@v4
-      - name: Check whether the web app exists yet
-        id: webapp
-        working-directory: .
-        run: |
-          if [ -f apps/web/package.json ]; then
-            echo "exists=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "exists=false" >> "$GITHUB_OUTPUT"
-            echo "apps/web not scaffolded yet; skipping web checks."
-          fi
       - uses: actions/setup-node@v4
-        if: steps.webapp.outputs.exists == 'true'
         with:
           node-version: "24"
           cache: npm
           cache-dependency-path: apps/web/package-lock.json
       - run: npm ci
-        if: steps.webapp.outputs.exists == 'true'
+      - run: make contract-check
+        working-directory: .
       - run: npm run lint
-        if: steps.webapp.outputs.exists == 'true'
       - run: npm run typecheck
-        if: steps.webapp.outputs.exists == 'true'
       - run: npm run build
-        if: steps.webapp.outputs.exists == 'true'
