@@ -5,6 +5,7 @@ import { Monitors } from "./monitors";
 import { Report } from "@/components/report";
 import type { ScanReport } from "@/lib/api";
 import { overview, workspaceRequest, type Entry, type Token } from "@/lib/workspace";
+import { ExportReport } from "./export-report";
 
 const label = "font-mono text-[11px] uppercase tracking-[0.13em]";
 const input = "min-w-0 border border-rule bg-background px-3 py-2.5 focus-visible:outline-2 focus-visible:outline-signal";
@@ -186,8 +187,9 @@ function PrivateReport({ id, getToken, back, orgId }: { orgId?: string; id: stri
     <div className="mx-auto max-w-3xl">
       <div className="mb-6 flex justify-between text-sm print:hidden">
         <button className={action} onClick={back}>← Recent scans</button>
-        {report && <button className={action} onClick={() => window.print()}>Print / PDF</button>}
+        {report && <button className={action} onClick={() => window.print()}>Print</button>}
       </div>
+      {report && <ExportReport report={report} />}
       {error ? <p role="alert">{error}</p> : report ? <Report report={report} /> : <p role="status">Loading report…</p>}
     </div>
   );
