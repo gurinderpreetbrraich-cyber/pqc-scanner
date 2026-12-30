@@ -26,6 +26,7 @@ func main() {
 
 	port := envOr("PORT", "8080")
 	var st httpapi.Store = httpapi.NewMemoryStore()
+	var monitors httpapi.MonitorStore = httpapi.NewMemoryMonitors()
 	var watches httpapi.WatchStore = httpapi.NewMemoryWatches()
 	if dbURL := os.Getenv("DATABASE_URL"); dbURL != "" {
 		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
@@ -38,6 +39,7 @@ func main() {
 		defer pg.Close()
 		st = pg
 		watches = pg
+		monitors = pg
 		logger.Info("using postgres store")
 	} else {
 		logger.Warn("DATABASE_URL not set; using in-memory store (scans lost on restart)")
@@ -58,6 +60,7 @@ func main() {
 		}
 		server.Verify = verify
 	}
+	server.Monitors = monitors
 	server.Watches = watches
 	if v := os.Getenv("PUBLIC_BASE_URL"); v != "" {
 		server.PublicBaseURL = v
@@ -75,8 +78,10 @@ func main() {
 	go func() {
 		ticker := time.NewTicker(time.Hour)
 		defer ticker.Stop()
+		server.RunDueMonitors(context.Background())
 		server.RunDueWatches(context.Background())
 		for range ticker.C {
+			server.RunDueMonitors(context.Background())
 			server.RunDueWatches(context.Background())
 		}
 	}()

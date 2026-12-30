@@ -83,15 +83,21 @@ export interface paths {
     "/v1/workspace/scans": {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description Must match the verified active Clerk organization. Omit for personal accounts. */
+                "X-Workspace"?: components["parameters"]["ActiveWorkspace"];
+            };
             path?: never;
             cookie?: never;
         };
-        /** Latest 50 scans in the authenticated personal workspace */
+        /** Latest 50 scans in the active private workspace */
         get: {
             parameters: {
                 query?: never;
-                header?: never;
+                header?: {
+                    /** @description Must match the verified active Clerk organization. Omit for personal accounts. */
+                    "X-Workspace"?: components["parameters"]["ActiveWorkspace"];
+                };
                 path?: never;
                 cookie?: never;
             };
@@ -110,6 +116,13 @@ export interface paths {
                 };
                 /** @description Session missing or invalid */
                 401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Role or active workspace mismatch */
+                403: {
                     headers: {
                         [name: string]: unknown;
                     };
@@ -136,7 +149,10 @@ export interface paths {
     "/v1/workspace/scans/{scanId}": {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description Must match the verified active Clerk organization. Omit for personal accounts. */
+                "X-Workspace"?: components["parameters"]["ActiveWorkspace"];
+            };
             path?: never;
             cookie?: never;
         };
@@ -153,7 +169,10 @@ export interface paths {
     "/v1/workspace/domains/{host}/scans": {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description Must match the verified active Clerk organization. Omit for personal accounts. */
+                "X-Workspace"?: components["parameters"]["ActiveWorkspace"];
+            };
             path?: never;
             cookie?: never;
         };
@@ -161,7 +180,10 @@ export interface paths {
         get: {
             parameters: {
                 query?: never;
-                header?: never;
+                header?: {
+                    /** @description Must match the verified active Clerk organization. Omit for personal accounts. */
+                    "X-Workspace"?: components["parameters"]["ActiveWorkspace"];
+                };
                 path: {
                     host: string;
                 };
@@ -189,6 +211,13 @@ export interface paths {
                     };
                     content?: never;
                 };
+                /** @description Role or active workspace mismatch */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
                 /** @description Authentication not configured */
                 503: {
                     headers: {
@@ -201,6 +230,190 @@ export interface paths {
         put?: never;
         post?: never;
         delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/workspace/monitors": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Must match the verified active Clerk organization. Omit for personal accounts. */
+                "X-Workspace"?: components["parameters"]["ActiveWorkspace"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        /** List the active workspace's weekly monitors */
+        get: {
+            parameters: {
+                query?: never;
+                header?: {
+                    /** @description Must match the verified active Clerk organization. Omit for personal accounts. */
+                    "X-Workspace"?: components["parameters"]["ActiveWorkspace"];
+                };
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Private monitors */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Monitor"][];
+                    };
+                };
+                /** @description Invalid session */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Workspace mismatch */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Monitoring unavailable */
+                503: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        put?: never;
+        /** Schedule a weekly private check as owner or admin */
+        post: {
+            parameters: {
+                query?: never;
+                header?: {
+                    /** @description Must match the verified active Clerk organization. Omit for personal accounts. */
+                    "X-Workspace"?: components["parameters"]["ActiveWorkspace"];
+                };
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        host: string;
+                    };
+                };
+            };
+            responses: {
+                /** @description Monitor created */
+                201: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                400: components["responses"]["BadRequest"];
+                /** @description Invalid session */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Admin required */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Already monitored */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                429: components["responses"]["RateLimited"];
+                /** @description Monitoring unavailable */
+                503: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/workspace/monitors/{id}": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Must match the verified active Clerk organization. Omit for personal accounts. */
+                "X-Workspace"?: components["parameters"]["ActiveWorkspace"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Stop a private monitor without deleting reports */
+        delete: {
+            parameters: {
+                query?: never;
+                header?: {
+                    /** @description Must match the verified active Clerk organization. Omit for personal accounts. */
+                    "X-Workspace"?: components["parameters"]["ActiveWorkspace"];
+                };
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Monitor removed */
+                204: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Invalid session */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Admin required */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                404: components["responses"]["NotFound"];
+                /** @description Monitoring unavailable */
+                503: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
         options?: never;
         head?: never;
         patch?: never;
@@ -346,6 +559,17 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        Monitor: {
+            /** Format: uuid */
+            id: string;
+            host: string;
+            /** Format: date-time */
+            next_run: string;
+            /** @enum {string} */
+            state: "scheduled" | "running" | "baseline" | "stable" | "regression" | "retry";
+            /** Format: uuid */
+            scan_id?: string;
+        };
         HistoryEntry: {
             host: string;
             scan_id: string;
@@ -462,7 +686,10 @@ export interface components {
             };
         };
     };
-    parameters: never;
+    parameters: {
+        /** @description Must match the verified active Clerk organization. Omit for personal accounts. */
+        ActiveWorkspace: string;
+    };
     requestBodies: never;
     headers: never;
     pathItems: never;
@@ -526,7 +753,10 @@ export interface operations {
     createPrivateScan: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description Must match the verified active Clerk organization. Omit for personal accounts. */
+                "X-Workspace"?: components["parameters"]["ActiveWorkspace"];
+            };
             path?: never;
             cookie?: never;
         };
@@ -558,6 +788,13 @@ export interface operations {
                 };
                 content?: never;
             };
+            /** @description Role or active workspace mismatch */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
             429: components["responses"]["RateLimited"];
             /** @description Authentication not configured */
             503: {
@@ -571,7 +808,10 @@ export interface operations {
     getPrivateScan: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description Must match the verified active Clerk organization. Omit for personal accounts. */
+                "X-Workspace"?: components["parameters"]["ActiveWorkspace"];
+            };
             path: {
                 scanId: string;
             };
@@ -596,6 +836,13 @@ export interface operations {
             };
             /** @description Session missing or invalid */
             401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Role or active workspace mismatch */
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };

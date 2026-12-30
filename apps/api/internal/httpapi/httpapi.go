@@ -109,10 +109,11 @@ func (s *MemoryStore) ListByHost(ctx context.Context, host string, limit int) ([
 type Scanner func(ctx context.Context, host, port string) (*scan.Report, error)
 
 type Server struct {
-	Verify  VerifySession
-	Store   Store
-	Watches WatchStore
-	Scan    Scanner
+	Monitors MonitorStore
+	Verify   VerifySession
+	Store    Store
+	Watches  WatchStore
+	Scan     Scanner
 	// Mailer submits alerts and confirmations. Nil disables subscriptions.
 	Mailer func(to, subject, body string) error
 	// PublicBaseURL is this API's public origin (confirm links).
@@ -153,6 +154,9 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /v1/watches/confirm", s.confirmWatch)
 	mux.HandleFunc("GET /v1/watches/unsubscribe", s.deleteWatch)
 	private := http.NewServeMux()
+	private.HandleFunc("GET /v1/workspace/monitors", s.monitors)
+	private.HandleFunc("POST /v1/workspace/monitors", s.monitors)
+	private.HandleFunc("DELETE /v1/workspace/monitors/{id}", s.monitors)
 	private.HandleFunc("GET /v1/workspace/scans", func(w http.ResponseWriter, r *http.Request) { s.history(w, r, "") })
 	private.HandleFunc("POST /v1/workspace/scans", s.createScan)
 	private.HandleFunc("GET /v1/workspace/scans/{scanId}", s.getScan)
@@ -426,8 +430,8 @@ func (s *Server) cors(next http.Handler) http.Handler {
 			}
 		}
 		if r.Method == http.MethodOptions {
-			w.Header().Set("Access-Control-Allow-Methods", "GET, POST, OPTIONS")
-			w.Header().Set("Access-Control-Allow-Headers", "Content-Type, Authorization")
+			w.Header().Set("Access-Control-Allow-Methods", "GET, POST, DELETE, OPTIONS")
+			w.Header().Set("Access-Control-Allow-Headers", "Content-Type, Authorization, X-Workspace")
 			w.WriteHeader(http.StatusNoContent)
 			return
 		}

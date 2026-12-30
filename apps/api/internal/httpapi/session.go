@@ -19,13 +19,25 @@ func Workspace(ctx context.Context) string {
 	return v
 }
 
-type VerifySession func(string) (string, error)
+type Identity struct {
+	Scope string
+	Org   string
+	Role  string
+}
+
+type VerifySession func(string) (Identity, error)
 
 type sessionClaims struct {
 	jwt.RegisteredClaims
-	Party   string `json:"azp"`
-	Session string `json:"sid"`
-	Status  string `json:"sts"`
+	Organization *struct {
+		ID   string `json:"id"`
+		Role string `json:"rol"`
+	} `json:"o"`
+	LegacyID   string `json:"org_id"`
+	LegacyRole string `json:"org_role"`
+	Party      string `json:"azp"`
+	Session    string `json:"sid"`
+	Status     string `json:"sts"`
 }
 
 // ClerkVerifier uses a pinned instance key. No network or token-selected keys.
@@ -39,13 +51,27 @@ func ClerkVerifier(issuer, key string, origins []string) (VerifySession, error) 
 		return nil, err
 	}
 	parser := jwt.NewParser(jwt.WithValidMethods([]string{"RS256"}), jwt.WithIssuer(issuer), jwt.WithExpirationRequired(), jwt.WithIssuedAt())
-	return func(raw string) (string, error) {
+	return func(raw string) (Identity, error) {
 		var c sessionClaims
 		token, err := parser.ParseWithClaims(raw, &c, func(*jwt.Token) (any, error) { return public, nil })
 		if err != nil || !token.Valid || c.NotBefore == nil || c.IssuedAt == nil || c.Session == "" || c.Subject == "" || c.Party == "" || !slices.Contains(origins, c.Party) || (c.Status != "" && c.Status != "active") {
-			return "", errors.New("invalid session")
+			return Identity{}, errors.New("invalid session")
 		}
-		return issuer + "|" + c.Subject, nil
+		org, role := c.LegacyID, c.LegacyRole
+		if c.Organization != nil {
+			if org != "" || role != "" || c.Organization.ID == "" {
+				return Identity{}, errors.New("invalid organization")
+			}
+			org, role = c.Organization.ID, c.Organization.Role
+		}
+		if org == "" && role == "" {
+			return Identity{Scope: issuer + "|" + c.Subject, Role: "owner"}, nil
+		}
+		role = strings.TrimPrefix(role, "org:")
+		if !strings.HasPrefix(org, "org_") || !slices.Contains([]string{"admin", "analyst", "member", "viewer"}, role) {
+			return Identity{}, errors.New("unsupported organization or role")
+		}
+		return Identity{Scope: "team:" + issuer + "|" + org, Org: org, Role: role}, nil
 	}, nil
 }
 
@@ -58,8 +84,17 @@ func (s *Server) private(next http.Handler) http.Handler {
 		}
 		scheme, raw, _ := strings.Cut(r.Header.Get("Authorization"), " ")
 		if strings.EqualFold(scheme, "Bearer") && raw != "" {
-			if id, err := s.Verify(raw); err == nil && id != "" {
-				ctx := context.WithValue(r.Context(), workspaceKey{}, id)
+			if id, err := s.Verify(raw); err == nil && id.Scope != "" {
+				if id.Org != r.Header.Get("X-Workspace") {
+					writeError(w, 403, "Workspace changed. Reload the dashboard.")
+					return
+				}
+				if r.Method != "GET" && r.Method != "HEAD" && id.Role != "admin" && id.Role != "owner" &&
+					!(r.Method == "POST" && r.URL.Path == "/v1/workspace/scans" && id.Role == "analyst") {
+					writeError(w, 403, "Your role does not allow this action.")
+					return
+				}
+				ctx := context.WithValue(r.Context(), workspaceKey{}, id.Scope)
 				next.ServeHTTP(w, r.WithContext(ctx))
 				return
 			}

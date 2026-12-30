@@ -1,6 +1,6 @@
 "use client";
 
-import { ClerkProvider, SignIn, UserButton, useAuth } from "@clerk/react";
+import { ClerkProvider, OrganizationSwitcher, SignIn, UserButton, useAuth } from "@clerk/react";
 import { Workspace } from "./workspace";
 
 export function Account() {
@@ -21,7 +21,7 @@ export function Account() {
 }
 
 function Session() {
-  const { isLoaded, isSignedIn, sessionId, userId, getToken } = useAuth();
+  const { isLoaded, isSignedIn, sessionId, userId, orgId, orgRole, getToken } = useAuth();
   if (!isLoaded) return <p className="py-16" role="status">Checking your session…</p>;
   if (!isSignedIn) {
     return (
@@ -34,7 +34,19 @@ function Session() {
       </div>
     );
   }
+  const role = orgId ? (orgRole ?? "member").replace(/^org:/, "") : "owner";
   return (
-    <Workspace key={userId + ":" + sessionId} getToken={getToken} account={<UserButton />} />
+    <Workspace
+      key={[userId, sessionId, orgId, role].join(":")}
+      orgId={orgId ?? undefined}
+      role={role}
+      getToken={getToken}
+      account={
+        <div className="flex flex-wrap items-center gap-3">
+          <OrganizationSwitcher afterSelectOrganizationUrl="/dashboard" afterSelectPersonalUrl="/dashboard" afterCreateOrganizationUrl="/dashboard" />
+          <UserButton />
+        </div>
+      }
+    />
   );
 }

@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState, type ReactNode } from "react";
+import { Monitors } from "./monitors";
 import { Report } from "@/components/report";
 import type { ScanReport } from "@/lib/api";
 import { overview, workspaceRequest, type Entry, type Token } from "@/lib/workspace";
@@ -21,7 +22,11 @@ function result(row: Entry) {
   return row.quantum_safe_key_exchange ? "Hybrid observed" : "Unconfirmed";
 }
 
-export function Workspace({ getToken, account }: { getToken: Token; account: ReactNode }) {
+export function Workspace({ getToken, account, orgId, role }: {
+  getToken: Token; account: ReactNode; orgId?: string; role: string;
+}) {
+  const admin = role === "admin" || role === "owner";
+  const canScan = admin || role === "analyst";
   const [rows, setRows] = useState<Entry[] | null>(null);
   const [host, setHost] = useState("");
   const [query, setQuery] = useState("");
@@ -37,7 +42,7 @@ export function Workspace({ getToken, account }: { getToken: Token; account: Rea
     let timer: ReturnType<typeof setTimeout>;
     async function load() {
       try {
-        const data = await workspaceRequest<{ scans: Entry[] }>(getToken, "", { signal });
+        const data = await workspaceRequest<{ scans: Entry[] }>(getToken, "", { signal, orgId });
         if (signal.aborted) return;
         setRows(data.scans);
         setLoadingError("");
@@ -53,7 +58,7 @@ export function Workspace({ getToken, account }: { getToken: Token; account: Rea
     }
     void load();
     return () => { controller.abort(); clearTimeout(timer); };
-  }, [getToken, version]);
+  }, [getToken, version, orgId]);
 
   async function start(event: React.FormEvent) {
     event.preventDefault();
@@ -61,7 +66,7 @@ export function Workspace({ getToken, account }: { getToken: Token; account: Rea
     setBusy(true);
     setSubmitError("");
     try {
-      await workspaceRequest(getToken, "", { host: host.trim() });
+      await workspaceRequest(getToken, "", { host: host.trim(), orgId });
       setQuery("");
       setHost("");
       refresh((n) => n + 1);
@@ -77,8 +82,11 @@ export function Workspace({ getToken, account }: { getToken: Token; account: Rea
 
   return (
     <>
-      <div className="flex items-center justify-between gap-4 pb-6 pt-9 sm:pt-14 print:hidden">
-        <h1 className="text-3xl font-semibold tracking-tight sm:text-4xl">TLS overview</h1>
+      <div className="flex flex-wrap items-center justify-between gap-4 pb-6 pt-9 sm:pt-14 print:hidden">
+        <div>
+          <p className={label + " mb-2 text-signal"}>{orgId ? "Team" : "Personal"} · {role}</p>
+          <h1 className="text-3xl font-semibold tracking-tight sm:text-4xl">TLS overview</h1>
+        </div>
         {account}
       </div>
       {loadingError ? (
@@ -86,10 +94,10 @@ export function Workspace({ getToken, account }: { getToken: Token; account: Rea
       ) : !rows ? (
         <p role="status">Loading private scans…</p>
       ) : selected ? (
-        <PrivateReport key={selected} id={selected} getToken={getToken} back={() => select(null)} />
+        <PrivateReport orgId={orgId} key={selected} id={selected} getToken={getToken} back={() => select(null)} />
       ) : (
         <>
-          <div className="grid gap-5 border-y border-rule py-6 sm:grid-cols-[1fr_1.25fr] sm:items-center">
+          {canScan ? <div className="grid gap-5 border-y border-rule py-6 sm:grid-cols-[1fr_1.25fr] sm:items-center">
             <div>
               <h2 className="text-lg font-semibold">Run a private scan</h2>
               <p className="mt-1 text-sm text-foreground/70">Only scan domains you own or have permission to assess. Results stay in your workspace.</p>
@@ -98,12 +106,13 @@ export function Workspace({ getToken, account }: { getToken: Token; account: Rea
               <input className={input + " flex-1"} aria-label="Domain to scan privately" value={host} required placeholder="api.example.com" autoCapitalize="none" autoComplete="off" spellCheck={false} onChange={(e) => setHost(e.target.value)} disabled={busy} />
               <button className="bg-signal px-5 py-3 text-sm font-semibold text-white disabled:opacity-50 dark:text-zinc-950" disabled={busy || !host.trim()}>{busy ? "Starting…" : "Scan privately"}</button>
             </form>
-          </div>
+          </div> : <p className="border-y border-rule py-4 text-sm">Read-only access. You can view and export team reports.</p>}
+          <Monitors getToken={getToken} orgId={orgId} admin={admin} open={select} />
           {submitError && <p role="alert" className="mt-3 text-sm text-red-700 dark:text-red-300">{submitError}</p>}
           {rows.length === 0 ? (
             <div className="my-12 border border-dashed border-rule px-6 py-16 text-center">
               <h2 className="text-xl font-semibold">Your first report will appear here</h2>
-              <p className="mt-2 text-sm text-foreground/70">Start with your main website or API. Public scans remain separate.</p>
+              <p className="mt-2 text-sm text-foreground/70">Reports from this workspace will appear here. Public scans remain separate.</p>
             </div>
           ) : (
             <>
@@ -159,20 +168,20 @@ export function Workspace({ getToken, account }: { getToken: Token; account: Rea
   );
 }
 
-function PrivateReport({ id, getToken, back }: { id: string; getToken: Token; back: () => void }) {
+function PrivateReport({ id, getToken, back, orgId }: { orgId?: string; id: string; getToken: Token; back: () => void }) {
   const [report, setReport] = useState<ScanReport | null>(null);
   const [error, setError] = useState("");
   useEffect(() => {
     const controller = new AbortController();
     const { signal } = controller;
-    workspaceRequest<ScanReport>(getToken, "/" + encodeURIComponent(id), { signal })
+    workspaceRequest<ScanReport>(getToken, "/" + encodeURIComponent(id), { signal, orgId })
       .then((data) => {
         if (data.status !== "complete") throw new Error("Report is not ready.");
         if (!signal.aborted) setReport(data);
       })
       .catch((err) => { if (!signal.aborted) setError(message(err)); });
     return () => controller.abort();
-  }, [getToken, id]);
+  }, [getToken, id, orgId]);
   return (
     <div className="mx-auto max-w-3xl">
       <div className="mb-6 flex justify-between text-sm print:hidden">
