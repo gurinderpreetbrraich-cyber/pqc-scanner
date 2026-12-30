@@ -18,7 +18,7 @@ func TestWatchLifecycleAndAlert(t *testing.T) {
 	scores := []int{89, 40}
 	call := 0
 	srv := New(store, func(_ context.Context, host, port string) (*scan.Report, error) {
-		r := &scan.Report{Host: host, Port: port, Score: scores[call], QuantumSafeKE: call == 0}
+		r := &scan.Report{AssessmentVersion: 1, Host: host, Port: port, Score: scores[call], QuantumSafeKE: call == 0}
 		call++
 		return r, nil
 	})

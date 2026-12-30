@@ -52,7 +52,9 @@ func main() {
 	fmt.Printf("\nPost-Quantum Readiness Scan — %s:%s\n", rep.Host, rep.Port)
 	fmt.Printf("Scanned: %s\n", rep.ScannedAt.Format(time.RFC3339))
 	fmt.Printf("Verdict: %s\n", rep.Verdict)
-	fmt.Printf("Posture score: %d/100 (communication aid, not a guarantee)\n\n", rep.Score)
+	if !rep.Inconclusive {
+		fmt.Printf("Posture score: %d/100 (communication aid, not a guarantee)\n\n", rep.Score)
+	}
 
 	fmt.Println("Probes:")
 	for _, p := range rep.Probes {

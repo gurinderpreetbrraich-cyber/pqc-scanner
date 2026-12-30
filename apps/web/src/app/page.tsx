@@ -33,27 +33,23 @@ export default function Home() {
       <section className="grid gap-10 py-16 sm:py-24 lg:grid-cols-[1.2fr_1fr] lg:gap-16">
         <div>
           <p className="font-mono text-[11px] uppercase tracking-[0.18em] text-signal">
-            Harvest now, decrypt later
+            Public TLS assessment · Port 443
           </p>
           <h1 className="mt-4 text-4xl font-semibold leading-[1.05] tracking-tight sm:text-5xl">
-            Is your encryption
-            <br />
-            ready for quantum
-            <br />
-            computers?
+            Does your domain negotiate <span className="text-signal">post-quantum</span> key exchange?
           </h1>
           <p className="mt-6 max-w-md leading-relaxed text-zinc-600 dark:text-zinc-400">
-            Traffic recorded today can be decrypted by a future quantum
-            computer. We probe your domain&apos;s TLS handshake and show —
-            with evidence — whether it already negotiates post-quantum
-            key exchange.
+            See which TLS handshakes complete, inspect your certificate and
+            get a report that separates observed results from open questions.
           </p>
         </div>
         <div className="lg:pt-14">
           <ScanForm />
+          <p className="mt-3 text-sm text-zinc-600 dark:text-zinc-400">
+            Reports and domain history are public. Only submit a domain you own or have permission to assess.
+          </p>
           <p className="mt-4 font-mono text-[11px] leading-relaxed text-zinc-500">
-            FREE · NO SIGNUP · ONLY SCAN DOMAINS YOU OWN OR ARE
-            AUTHORIZED TO ASSESS
+            FREE · NO SIGNUP · PRINTABLE REPORT
           </p>
           <div className="relative mt-10 hidden h-56 border border-rule lg:block" aria-hidden="true">
             <Lattice />
@@ -69,7 +65,7 @@ export default function Home() {
           ["FIPS 203", "ML-KEM standard, NIST 2024"],
           ["6 probes", "per measurement, evidence shown"],
           ["X25519MLKEM768", "hybrid group we test for"],
-          ["0 unknowns hidden", "limits stated on every report"],
+          ["Scope", "Public endpoint only"],
         ].map(([big, small]) => (
           <div key={big} className="border-r border-rule px-4 py-6 first:pl-0 last:border-r-0 [&:nth-child(2)]:border-r-0 lg:[&:nth-child(2)]:border-r">
             <p className="font-mono text-lg font-semibold tracking-tight sm:text-xl">{big}</p>
@@ -185,9 +181,9 @@ export default function Home() {
         <div className="mt-6 max-w-3xl">
           {[
             ["Is classical encryption broken today?", "No. RSA and elliptic-curve key exchange still resist every classical computer. The risk is harvest-now-decrypt-later: traffic recorded today becomes readable when a cryptographically relevant quantum computer exists."],
-            ["What does the score mean?", "A 0–100 posture score from observed evidence: post-quantum key exchange, TLS versions, cipher strength, certificate health. Every deduction maps to a finding with evidence and an action."],
+            ["What does the score mean?", "A 0–100 posture score from observed evidence: post-quantum key exchange, TLS versions, cipher strength, certificate health. Incomplete measurements are excluded from score comparisons."],
             ["What can a scan not prove?", "The origin/backend leg behind your CDN, internal encryption, databases, backups, and code-level cryptography. Every report lists its unknowns explicitly."],
-            ["How do I become quantum-safe?", "Usually a CDN or load-balancer setting enables hybrid X25519MLKEM768. Enable it, then re-scan to verify — and keep scanning, because configuration changes silently."],
+            ["How can I enable hybrid key exchange?", "Usually a CDN or load-balancer setting enables hybrid X25519MLKEM768. Enable it, then re-scan to verify — and keep scanning, because configuration changes silently."],
             ["Which domains may I scan?", "Only domains you own or are authorized to assess. Scans are rate-limited and private/internal addresses are refused."],
           ].map(([q, a]) => (
             <details key={q} className="group border-b border-rule py-4">

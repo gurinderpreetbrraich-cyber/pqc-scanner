@@ -72,6 +72,8 @@ export interface paths {
                                 created_at: string;
                                 score?: number;
                                 quantum_safe_key_exchange?: boolean;
+                                /** @description When true ignore the numeric score and exclude this result from comparisons. */
+                                inconclusive?: boolean;
                                 verdict?: string;
                             }[];
                         };
@@ -253,6 +255,10 @@ export interface components {
             verdict: string;
             score: number;
             quantum_safe_key_exchange: boolean;
+            /** @description When true ignore the numeric score and exclude this result from comparisons. */
+            inconclusive?: boolean;
+            /** @description Version of the evidence classification rules. */
+            assessment_version?: number;
             findings: components["schemas"]["Finding"][];
             unknowns: string[];
             /** Format: date-time */
@@ -271,6 +277,7 @@ export interface components {
                 success: boolean;
                 version?: string;
                 cipher?: string;
+                group?: string;
                 error?: string;
             }[];
             certificate?: {

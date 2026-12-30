@@ -15,7 +15,11 @@ export function ScanForm() {
   async function onSubmit(e: React.FormEvent) {
     e.preventDefault();
     const target = host.trim().replace(/^https?:\/\//, "").replace(/\/.*$/, "");
-    if (!target) return;
+    if (!target) {
+      setState("error");
+      setMessage("Enter a domain such as example.com.");
+      return;
+    }
     setState("working");
     setMessage(`Scanning ${target}…`);
     try {
@@ -40,6 +44,9 @@ export function ScanForm() {
           </label>
           <input
             id="host"
+            required
+            spellCheck={false}
+            autoCapitalize="none"
             value={host}
             onChange={(e) => setHost(e.target.value)}
             placeholder="yourcompany.com"

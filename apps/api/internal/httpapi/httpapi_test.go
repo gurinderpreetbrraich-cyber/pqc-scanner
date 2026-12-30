@@ -167,7 +167,7 @@ func TestHistoryAndRegression(t *testing.T) {
 	safe := []bool{true, false}
 	call := 0
 	srv := New(store, func(_ context.Context, host, port string) (*scan.Report, error) {
-		r := &scan.Report{Host: host, Port: port, Score: scores[call], QuantumSafeKE: safe[call]}
+		r := &scan.Report{AssessmentVersion: 1, Host: host, Port: port, Score: scores[call], QuantumSafeKE: safe[call]}
 		call++
 		return r, nil
 	})
@@ -219,5 +219,45 @@ func TestHistoryAndRegression(t *testing.T) {
 	}
 	if len(hist.Scans) != 2 || hist.Scans[0].ScanID != ids[1] {
 		t.Fatalf("bad history: %+v", hist.Scans)
+	}
+}
+
+func TestSkipUncertainComparisons(t *testing.T) {
+	ctx := context.Background()
+	st := NewMemoryStore()
+	s := New(st, fakeScanner)
+	now := time.Now()
+	for i, r := range []*Record{
+		{ID: "baseline", Report: &scan.Report{QuantumSafeKE: true, Score: 90}},
+		{ID: "legacy", Report: &scan.Report{Score: 30}},
+		{ID: "timeout", Report: &scan.Report{AssessmentVersion: 1, Inconclusive: true}},
+		{ID: "next", Report: &scan.Report{AssessmentVersion: 1, QuantumSafeKE: true, Score: 90}},
+	} {
+		r.CreatedAt = now.Add(time.Duration(i) * time.Minute)
+		r.Host = "example.com"
+		r.Status = StatusComplete
+		if err := st.Create(ctx, r); err != nil {
+			t.Fatal(err)
+		}
+		change := s.changeSince(ctx, r)
+		if i < 3 && change != nil {
+			t.Fatalf("%s triggered change", r.ID)
+		}
+		if i == 3 && (change == nil || change.Regression || change.PreviousScanID != "baseline") {
+			t.Fatalf("invalid comparison %+v", change)
+		}
+	}
+	rec := httptest.NewRecorder()
+	s.Handler().ServeHTTP(rec, httptest.NewRequest("GET", "/v1/domains/example.com/scans", nil))
+	var h struct {
+		Scans []historyEntry `json:"scans"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &h); err != nil || len(h.Scans) != 4 {
+		t.Fatal(rec.Body.String())
+	}
+	for _, e := range h.Scans[1:3] {
+		if !e.Inconclusive || e.Score != nil {
+			t.Fatalf("misleading history %+v", e)
+		}
 	}
 }
