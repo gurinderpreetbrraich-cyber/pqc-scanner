@@ -1,0 +1,34 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { overview, workspaceRequest } from "../src/lib/workspace.ts";
+
+test("the latest scan of each host determines its status", () => {
+  const full = { host: "a.example", status: "complete", score: 90, quantum_safe_key_exchange: true };
+  assert.deepEqual(overview([
+    { ...full, inconclusive: true }, full,
+    { ...full, host: "b.example", status: "failed" },
+    { ...full, host: "c.example", status: "running" },
+    { ...full, host: "d.example", score: 0, quantum_safe_key_exchange: false },
+    { ...full, host: "e.example" },
+  ]), { hosts: 5, comparable: 2, observed: 1, retry: 2 });
+});
+
+test("no session means no request", async (t) => {
+  const fetch = t.mock.method(globalThis, "fetch", () => assert.fail("unexpected network call"));
+  await assert.rejects(workspaceRequest(async () => null, ""), /Sign in/);
+  assert.equal(fetch.mock.callCount(), 0);
+});
+
+test("private creation uses bearer auth and never retries publicly", async (t) => {
+  const fetch = t.mock.method(globalThis, "fetch", async (url, options) => {
+    assert.equal(new URL(url).pathname, "/v1/workspace/scans");
+    assert.equal(options.headers.Authorization, "Bearer fixture");
+    assert.equal(options.cache, "no-store");
+    assert.equal(options.redirect, "error");
+    assert.equal(options.method, "POST");
+    assert.deepEqual(JSON.parse(options.body), { host: "a.example" });
+    return new Response("", { status: 401 });
+  });
+  await assert.rejects(workspaceRequest(async () => "fixture", "", { host: "a.example" }), /expired/);
+  assert.equal(fetch.mock.callCount(), 1);
+});

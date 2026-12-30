@@ -11,6 +11,7 @@ setup:
 	cd apps/web && npm ci
 
 test: lint contract-check
+	cd apps/web && npm test
 	cd apps/api && $(GO) test -race -count=1 ./...
 	cd apps/web && npm run build
 
