@@ -28,6 +28,7 @@ export default function Home() {
           <a href="#compare" className="transition-colors hover:text-signal">Compare</a>
           <a href="#faq" className="transition-colors hover:text-signal">FAQ</a>
         </nav>
+        <a href="/dashboard" className="font-mono text-xs font-semibold text-signal hover:underline">Dashboard ↗</a>
       </header>
 
       <section className="grid gap-10 py-16 sm:py-24 lg:grid-cols-[1.2fr_1fr] lg:gap-16">
@@ -45,6 +46,7 @@ export default function Home() {
         </div>
         <div className="lg:pt-14">
           <ScanForm />
+          <a href="/dashboard" className="mt-4 inline-block text-sm font-medium text-signal underline underline-offset-4">Run a private scan instead</a>
           <p className="mt-3 text-sm text-zinc-600 dark:text-zinc-400">
             Reports and domain history are public. Only submit a domain you own or have permission to assess.
           </p>
