@@ -32,6 +32,7 @@ const (
 )
 
 type Record struct {
+	workspace string
 	ID        string       `json:"scan_id"`
 	Status    Status       `json:"status"`
 	Host      string       `json:"host"`
@@ -44,7 +45,7 @@ type Store interface {
 	Create(ctx context.Context, rec *Record) error
 	Get(ctx context.Context, id string) (*Record, bool, error)
 	Update(ctx context.Context, id string, fn func(*Record)) error
-	// ListByHost returns records for host, newest first, capped at limit.
+	// ListByHost returns scoped records, newest first. Empty host lists the workspace.
 	ListByHost(ctx context.Context, host string, limit int) ([]*Record, error)
 }
 
@@ -55,43 +56,44 @@ type MemoryStore struct {
 
 func NewMemoryStore() *MemoryStore { return &MemoryStore{m: map[string]*Record{}} }
 
-func (s *MemoryStore) Create(_ context.Context, rec *Record) error {
+func (s *MemoryStore) Create(ctx context.Context, rec *Record) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if _, exists := s.m[rec.ID]; exists {
 		return errors.New("scan id already exists")
 	}
 	cp := *rec
+	cp.workspace = Workspace(ctx)
 	s.m[rec.ID] = &cp
 	return nil
 }
 
-func (s *MemoryStore) Get(_ context.Context, id string) (*Record, bool, error) {
+func (s *MemoryStore) Get(ctx context.Context, id string) (*Record, bool, error) {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
 	rec, ok := s.m[id]
-	if !ok {
+	if !ok || rec.workspace != Workspace(ctx) {
 		return nil, false, nil
 	}
 	cp := *rec
 	return &cp, true, nil
 }
 
-func (s *MemoryStore) Update(_ context.Context, id string, fn func(*Record)) error {
+func (s *MemoryStore) Update(ctx context.Context, id string, fn func(*Record)) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if rec, ok := s.m[id]; ok {
+	if rec, ok := s.m[id]; ok && rec.workspace == Workspace(ctx) {
 		fn(rec)
 	}
 	return nil
 }
 
-func (s *MemoryStore) ListByHost(_ context.Context, host string, limit int) ([]*Record, error) {
+func (s *MemoryStore) ListByHost(ctx context.Context, host string, limit int) ([]*Record, error) {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
 	var out []*Record
 	for _, rec := range s.m {
-		if rec.Host == host {
+		if rec.workspace == Workspace(ctx) && (host == "" || rec.Host == host) {
 			cp := *rec
 			out = append(out, &cp)
 		}
@@ -107,10 +109,11 @@ func (s *MemoryStore) ListByHost(_ context.Context, host string, limit int) ([]*
 type Scanner func(ctx context.Context, host, port string) (*scan.Report, error)
 
 type Server struct {
+	Verify  VerifySession
 	Store   Store
 	Watches WatchStore
 	Scan    Scanner
-	// Mailer sends alert/confirmation email; nil logs instead (dev).
+	// Mailer submits alerts and confirmations. Nil disables subscriptions.
 	Mailer func(to, subject, body string) error
 	// PublicBaseURL is this API's public origin (confirm links).
 	PublicBaseURL string
@@ -149,6 +152,12 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /v1/watches", s.createWatch)
 	mux.HandleFunc("GET /v1/watches/confirm", s.confirmWatch)
 	mux.HandleFunc("GET /v1/watches/unsubscribe", s.deleteWatch)
+	private := http.NewServeMux()
+	private.HandleFunc("GET /v1/workspace/scans", func(w http.ResponseWriter, r *http.Request) { s.history(w, r, "") })
+	private.HandleFunc("POST /v1/workspace/scans", s.createScan)
+	private.HandleFunc("GET /v1/workspace/scans/{scanId}", s.getScan)
+	private.HandleFunc("GET /v1/workspace/domains/{host}/scans", s.listDomainScans)
+	mux.Handle("/v1/workspace/", s.private(private))
 	return s.cors(mux)
 }
 
@@ -215,12 +224,12 @@ func (s *Server) createScan(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusInternalServerError, "could not create scan")
 		return
 	}
-	go s.run(id, host, port)
+	go s.run(context.WithoutCancel(r.Context()), id, host, port)
 	writeJSON(w, http.StatusAccepted, map[string]any{"scan_id": id, "status": StatusQueued})
 }
 
-func (s *Server) run(id, host, port string) {
-	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
+func (s *Server) run(parent context.Context, id, host, port string) {
+	ctx, cancel := context.WithTimeout(parent, 60*time.Second)
 	defer cancel()
 	if err := s.Store.Update(ctx, id, func(rec *Record) { rec.Status = StatusRunning }); err != nil {
 		s.logger.Warn("mark running failed", "scan_id", id, "err", err)
@@ -230,7 +239,7 @@ func (s *Server) run(id, host, port string) {
 		if err != nil {
 			rec.Status = StatusFailed
 			rec.Error = "scan failed; the host may not accept TLS connections on port 443"
-			s.logger.Warn("scan failed", "scan_id", id, "host", host, "err", err)
+			s.logger.Warn("scan failed", "scan_id", id, "private", Workspace(ctx) != "")
 			return
 		}
 		rec.Status = StatusComplete
@@ -331,6 +340,7 @@ func (s *Server) changeSince(ctx context.Context, rec *Record) *Change {
 }
 
 type historyEntry struct {
+	Host          string    `json:"host"`
 	Inconclusive  bool      `json:"inconclusive,omitempty"`
 	ScanID        string    `json:"scan_id"`
 	Status        Status    `json:"status"`
@@ -346,6 +356,9 @@ func (s *Server) listDomainScans(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, err.Error())
 		return
 	}
+	s.history(w, r, host)
+}
+func (s *Server) history(w http.ResponseWriter, r *http.Request, host string) {
 	records, err := s.Store.ListByHost(r.Context(), host, 50)
 	if err != nil {
 		s.logger.Error("list history failed", "err", err)
@@ -354,7 +367,7 @@ func (s *Server) listDomainScans(w http.ResponseWriter, r *http.Request) {
 	}
 	entries := make([]historyEntry, 0, len(records))
 	for _, rec := range records {
-		e := historyEntry{ScanID: rec.ID, Status: rec.Status, CreatedAt: rec.CreatedAt}
+		e := historyEntry{Host: rec.Host, ScanID: rec.ID, Status: rec.Status, CreatedAt: rec.CreatedAt}
 		if rec.Report != nil && !rec.Report.Comparable() {
 			e.Inconclusive = true
 			e.Verdict = "Inconclusive measurement"
@@ -364,6 +377,10 @@ func (s *Server) listDomainScans(w http.ResponseWriter, r *http.Request) {
 			e.Verdict = rec.Report.Verdict
 		}
 		entries = append(entries, e)
+	}
+	if host == "" {
+		writeJSON(w, 200, map[string]any{"scans": entries})
+		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"host": host, "scans": entries})
 }
@@ -410,8 +427,12 @@ func (s *Server) cors(next http.Handler) http.Handler {
 		}
 		if r.Method == http.MethodOptions {
 			w.Header().Set("Access-Control-Allow-Methods", "GET, POST, OPTIONS")
-			w.Header().Set("Access-Control-Allow-Headers", "Content-Type")
+			w.Header().Set("Access-Control-Allow-Headers", "Content-Type, Authorization")
 			w.WriteHeader(http.StatusNoContent)
+			return
+		}
+		if r.Header.Get("Authorization") != "" && !strings.HasPrefix(r.URL.Path, "/v1/workspace/") {
+			writeError(w, 400, "Use the workspace endpoint for authenticated requests.")
 			return
 		}
 		next.ServeHTTP(w, r)

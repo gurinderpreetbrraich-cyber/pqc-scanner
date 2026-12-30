@@ -16,6 +16,8 @@ import (
 )
 
 const schema = `
+-- Serialize schema bootstrap across API replicas and concurrent test packages.
+SELECT pg_advisory_xact_lock(75120340);
 CREATE TABLE IF NOT EXISTS scans (
 	id         UUID PRIMARY KEY,
 	host       TEXT NOT NULL,
@@ -27,6 +29,13 @@ CREATE TABLE IF NOT EXISTS scans (
 );
 CREATE INDEX IF NOT EXISTS scans_host_created_idx ON scans (host, created_at DESC);
 CREATE INDEX IF NOT EXISTS scans_created_idx ON scans (created_at DESC);
+ALTER TABLE scans ADD COLUMN IF NOT EXISTS workspace TEXT NOT NULL DEFAULT '';
+CREATE TABLE IF NOT EXISTS workspace_scans (
+ LIKE scans INCLUDING ALL,
+ CHECK (workspace <> '')
+);
+CREATE INDEX IF NOT EXISTS workspace_recent ON workspace_scans(workspace, created_at DESC);
+CREATE INDEX IF NOT EXISTS workspace_host_recent ON workspace_scans(workspace, host, created_at DESC);
 CREATE TABLE IF NOT EXISTS watches (
 	id           UUID PRIMARY KEY,
 	host         TEXT NOT NULL,
@@ -67,10 +76,19 @@ func New(ctx context.Context, databaseURL string) (*Postgres, error) {
 
 func (p *Postgres) Close() { p.pool.Close() }
 
+// Keep private rows invisible even to older API instances during rollout.
+// Only fixed SQL identifiers are returned. The tenant is always a bound value.
+func scanTable(ctx context.Context) string {
+	if httpapi.Workspace(ctx) != "" {
+		return "workspace_scans"
+	}
+	return "scans"
+}
+
 func (p *Postgres) Create(ctx context.Context, rec *httpapi.Record) error {
 	_, err := p.pool.Exec(ctx,
-		`INSERT INTO scans (id, host, status, created_at) VALUES ($1,$2,$3,$4)`,
-		rec.ID, rec.Host, rec.Status, rec.CreatedAt)
+		`INSERT INTO `+scanTable(ctx)+` (id, host, status, created_at,workspace) VALUES ($1,$2,$3,$4,$5)`,
+		rec.ID, rec.Host, rec.Status, rec.CreatedAt, httpapi.Workspace(ctx))
 	return err
 }
 
@@ -78,7 +96,7 @@ func (p *Postgres) Get(ctx context.Context, id string) (*httpapi.Record, bool, e
 	var rec httpapi.Record
 	var reportJSON []byte
 	err := p.pool.QueryRow(ctx,
-		`SELECT id::text, host, status, report, error, created_at FROM scans WHERE id=$1`, id).
+		`SELECT id::text, host, status, report, error, created_at FROM `+scanTable(ctx)+` WHERE id=$1 AND workspace=$2`, id, httpapi.Workspace(ctx)).
 		Scan(&rec.ID, &rec.Host, &rec.Status, &reportJSON, &rec.Error, &rec.CreatedAt)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, false, nil
@@ -106,7 +124,7 @@ func (p *Postgres) Update(ctx context.Context, id string, fn func(*httpapi.Recor
 	var rec httpapi.Record
 	var reportJSON []byte
 	err = tx.QueryRow(ctx,
-		`SELECT id::text, host, status, report, error, created_at FROM scans WHERE id=$1 FOR UPDATE`, id).
+		`SELECT id::text, host, status, report, error, created_at FROM `+scanTable(ctx)+` WHERE id=$1 AND workspace=$2 FOR UPDATE`, id, httpapi.Workspace(ctx)).
 		Scan(&rec.ID, &rec.Host, &rec.Status, &reportJSON, &rec.Error, &rec.CreatedAt)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil
@@ -130,8 +148,8 @@ func (p *Postgres) Update(ctx context.Context, id string, fn func(*httpapi.Recor
 		}
 	}
 	if _, err := tx.Exec(ctx,
-		`UPDATE scans SET host=$2, status=$3, report=$4, error=$5, updated_at=now() WHERE id=$1`,
-		rec.ID, rec.Host, rec.Status, out, rec.Error); err != nil {
+		`UPDATE `+scanTable(ctx)+` SET host=$2, status=$3, report=$4, error=$5, updated_at=now() WHERE id=$1 AND workspace=$6`,
+		rec.ID, rec.Host, rec.Status, out, rec.Error, httpapi.Workspace(ctx)); err != nil {
 		return err
 	}
 	return tx.Commit(ctx)
@@ -143,7 +161,7 @@ func (p *Postgres) ListByHost(ctx context.Context, host string, limit int) ([]*h
 	}
 	rows, err := p.pool.Query(ctx,
 		`SELECT id::text, host, status, report, error, created_at
-		 FROM scans WHERE host=$1 ORDER BY created_at DESC LIMIT $2`, host, limit)
+		 FROM `+scanTable(ctx)+` WHERE workspace=$3 AND ($1::text='' OR host=$1) ORDER BY created_at DESC LIMIT $2`, host, limit, httpapi.Workspace(ctx))
 	if err != nil {
 		return nil, err
 	}

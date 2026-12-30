@@ -5,8 +5,8 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
-	"fmt"
 	"errors"
+	"fmt"
 	"log/slog"
 	"net/http"
 	"os"
@@ -48,6 +48,15 @@ func main() {
 	if origins := os.Getenv("ALLOWED_ORIGINS"); origins != "" {
 		server.AllowedOrigins = strings.Split(origins, ",")
 		server.WebBaseURL = server.AllowedOrigins[0]
+	}
+	issuer, key := os.Getenv("CLERK_ISSUER"), os.Getenv("CLERK_JWT_KEY")
+	if issuer != "" || key != "" {
+		verify, err := httpapi.ClerkVerifier(issuer, key, server.AllowedOrigins)
+		if err != nil {
+			logger.Error("invalid Clerk issuer or public key")
+			os.Exit(1)
+		}
+		server.Verify = verify
 	}
 	server.Watches = watches
 	if v := os.Getenv("PUBLIC_BASE_URL"); v != "" {
