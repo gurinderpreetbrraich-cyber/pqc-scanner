@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"net/mail"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/gurinderpreet/pqc-scanner/internal/scan"
@@ -27,7 +28,7 @@ type Watch struct {
 
 // WatchStore is implemented by Postgres; memory fallback for local dev.
 type WatchStore interface {
-	CreateWatch(ctx context.Context, w *Watch) error
+	CreateWatch(ctx context.Context, w *Watch) (bool, error)
 	ConfirmWatch(ctx context.Context, token string) (bool, error)
 	DeleteWatch(ctx context.Context, token string) (bool, error)
 	DueWatches(ctx context.Context, before time.Time, limit int) ([]*Watch, error)
@@ -36,17 +37,30 @@ type WatchStore interface {
 
 // MemoryWatches is the no-database fallback.
 type MemoryWatches struct {
+	mu      sync.Mutex
 	byToken map[string]*Watch
 }
 
 func NewMemoryWatches() *MemoryWatches { return &MemoryWatches{byToken: map[string]*Watch{}} }
 
-func (m *MemoryWatches) CreateWatch(_ context.Context, w *Watch) error {
+func (m *MemoryWatches) CreateWatch(_ context.Context, w *Watch) (bool, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	for token, existing := range m.byToken {
+		if existing.Host == w.Host && existing.Email == w.Email {
+			if existing.Confirmed {
+				return false, nil
+			}
+			delete(m.byToken, token)
+		}
+	}
 	cp := *w
 	m.byToken[w.Token] = &cp
-	return nil
+	return true, nil
 }
 func (m *MemoryWatches) ConfirmWatch(_ context.Context, token string) (bool, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
 	if w, ok := m.byToken[token]; ok {
 		w.Confirmed = true
 		return true, nil
@@ -54,6 +68,8 @@ func (m *MemoryWatches) ConfirmWatch(_ context.Context, token string) (bool, err
 	return false, nil
 }
 func (m *MemoryWatches) DeleteWatch(_ context.Context, token string) (bool, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
 	if _, ok := m.byToken[token]; ok {
 		delete(m.byToken, token)
 		return true, nil
@@ -61,6 +77,8 @@ func (m *MemoryWatches) DeleteWatch(_ context.Context, token string) (bool, erro
 	return false, nil
 }
 func (m *MemoryWatches) DueWatches(_ context.Context, before time.Time, limit int) ([]*Watch, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
 	var out []*Watch
 	for _, w := range m.byToken {
 		if w.Confirmed && (w.LastScanAt == nil || w.LastScanAt.Before(before)) {
@@ -74,6 +92,8 @@ func (m *MemoryWatches) DueWatches(_ context.Context, before time.Time, limit in
 	return out, nil
 }
 func (m *MemoryWatches) MarkWatchScanned(_ context.Context, id string, at time.Time) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
 	for _, w := range m.byToken {
 		if w.ID == id {
 			w.LastScanAt = &at
@@ -132,25 +152,51 @@ func (s *Server) createWatch(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	watch := &Watch{ID: id, Host: host, Email: addr.Address, Token: token, CreatedAt: time.Now().UTC()}
-	if err := s.Watches.CreateWatch(r.Context(), watch); err != nil {
-		s.logger.Error("create watch failed", "err", err)
+	if s.Mailer == nil {
+		writeError(w, http.StatusServiceUnavailable, "Weekly alerts are unavailable. Try again later.")
+		return
+	}
+	pending, err := s.Watches.CreateWatch(r.Context(), watch)
+	if err != nil {
+		s.logger.Error("create watch failed")
 		writeError(w, http.StatusInternalServerError, "could not create watch")
 		return
 	}
 	// Double opt-in: nothing is scanned or alerted until confirmed.
-	s.sendMail(addr.Address,
-		fmt.Sprintf("Confirm weekly PQC scans for %s", host),
-		fmt.Sprintf("Confirm weekly post-quantum readiness scans for %s:\n\n%s/v1/watches/confirm?token=%s\n\nIf you did not request this, ignore this email. Nothing will be scanned.",
-			host, s.PublicBaseURL, token))
+	if pending {
+		err = s.Mailer(addr.Address,
+			fmt.Sprintf("Confirm weekly PQC scans for %s", host),
+			fmt.Sprintf("Confirm weekly post-quantum readiness scans for %s:\n\n%s/v1/watches/confirm?token=%s\n\nIf you did not request this, ignore this email. Nothing will be scanned.",
+				host, s.PublicBaseURL, token))
+		if err != nil {
+			// Remove only the token from this attempt, even if the client disconnected.
+			ctx, cancel := context.WithTimeout(context.WithoutCancel(r.Context()), 5*time.Second)
+			defer cancel()
+			if _, cleanupErr := s.Watches.DeleteWatch(ctx, token); cleanupErr != nil {
+				s.logger.Error("pending watch cleanup failed")
+			}
+			s.logger.Error("confirmation mail submission failed")
+			writeError(w, http.StatusServiceUnavailable, "Could not send confirmation. Please try again.")
+			return
+		}
+	}
 	writeJSON(w, http.StatusAccepted, map[string]any{
 		"status": "pending_confirmation", "host": host,
-		"message": "Check your email to confirm weekly scans.",
+		"message": "If you are new to this list, check your inbox to confirm. Existing subscriptions stay active.",
 	})
 }
 
 func (s *Server) confirmWatch(w http.ResponseWriter, r *http.Request) {
+	if s.Watches == nil {
+		writeError(w, http.StatusServiceUnavailable, "watches unavailable")
+		return
+	}
 	ok, err := s.Watches.ConfirmWatch(r.Context(), r.URL.Query().Get("token"))
-	if err != nil || !ok {
+	if err != nil {
+		writeError(w, http.StatusServiceUnavailable, "watch update unavailable")
+		return
+	}
+	if !ok {
 		writeError(w, http.StatusNotFound, "confirmation link invalid or expired")
 		return
 	}
@@ -158,8 +204,16 @@ func (s *Server) confirmWatch(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) deleteWatch(w http.ResponseWriter, r *http.Request) {
+	if s.Watches == nil {
+		writeError(w, http.StatusServiceUnavailable, "watches unavailable")
+		return
+	}
 	ok, err := s.Watches.DeleteWatch(r.Context(), r.URL.Query().Get("token"))
-	if err != nil || !ok {
+	if err != nil {
+		writeError(w, http.StatusServiceUnavailable, "watch update unavailable")
+		return
+	}
+	if !ok {
 		writeError(w, http.StatusNotFound, "unsubscribe link invalid")
 		return
 	}
@@ -193,11 +247,14 @@ func (s *Server) runWatch(ctx context.Context, watch *Watch) {
 		return
 	}
 	s.run(id, watch.Host, "443")
-	_ = s.Watches.MarkWatchScanned(ctx, watch.ID, time.Now().UTC())
 
 	done, ok, err := s.Store.Get(ctx, id)
-	if err != nil || !ok || done.Status != StatusComplete {
+	if err != nil || !ok || done.Status != StatusComplete || done.Report == nil {
 		return
+	}
+	// Failed attempts remain due on the next scheduler tick.
+	if err := s.Watches.MarkWatchScanned(ctx, watch.ID, time.Now().UTC()); err != nil {
+		s.logger.Error("watch timestamp update failed")
 	}
 	change := s.changeSince(ctx, done)
 	if change != nil && change.Regression {

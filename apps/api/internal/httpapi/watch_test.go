@@ -2,9 +2,10 @@ package httpapi
 
 import (
 	"context"
-	"encoding/json"
+	"errors"
 	"net/http/httptest"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -73,6 +74,53 @@ func TestWatchLifecycleAndAlert(t *testing.T) {
 	if call != 2 {
 		t.Fatalf("watch rescanned too soon, call=%d", call)
 	}
-	_ = json.Marshal
-	_ = time.Now
+}
+
+func TestConfirmationUnavailable(t *testing.T) {
+	for _, configured := range []bool{false, true} {
+		srv := New(NewMemoryStore(), fakeScanner)
+		watches := NewMemoryWatches()
+		srv.Watches = watches
+		if configured {
+			srv.Mailer = func(string, string, string) error { return errors.New("private provider detail") }
+		}
+		rec := httptest.NewRecorder()
+		srv.Handler().ServeHTTP(rec, httptest.NewRequest("POST", "/v1/watches", strings.NewReader(`{"host":"example.com","email":"a@b.com"}`)))
+		if rec.Code != 503 || len(watches.byToken) != 0 || strings.Contains(rec.Body.String(), "private") {
+			t.Fatalf("unexpected result %d %s", rec.Code, rec.Body)
+		}
+	}
+}
+
+func TestFailedScanRemainsDue(t *testing.T) {
+	ctx := context.Background()
+	srv := New(NewMemoryStore(), func(context.Context, string, string) (*scan.Report, error) { return nil, errors.New("timeout") })
+	srv.Watches = NewMemoryWatches()
+	srv.Watches.CreateWatch(ctx, &Watch{ID: "w", Host: "example.com", Confirmed: true})
+	srv.RunDueWatches(ctx)
+	due, _ := srv.Watches.DueWatches(ctx, time.Now().Add(-7*24*time.Hour), 1)
+	if len(due) != 1 {
+		t.Fatal("failed scan postponed retry")
+	}
+}
+
+func TestConcurrentWatchOperations(t *testing.T) {
+	ctx := context.Background()
+	m := NewMemoryWatches()
+	m.CreateWatch(ctx, &Watch{ID: "active", Token: "keep", Confirmed: true})
+	var wg sync.WaitGroup
+	for range 20 {
+		wg.Go(func() {
+			m.CreateWatch(ctx, &Watch{Token: "duplicate"})
+			m.CreateWatch(ctx, &Watch{Host: "example.com", Token: "temp"})
+			m.ConfirmWatch(ctx, "temp")
+			m.DueWatches(ctx, time.Now(), 10)
+			m.MarkWatchScanned(ctx, "active", time.Now())
+			m.DeleteWatch(ctx, "temp")
+		})
+	}
+	wg.Wait()
+	if len(m.byToken) != 1 || m.byToken["keep"] == nil {
+		t.Fatal("active watch replaced")
+	}
 }

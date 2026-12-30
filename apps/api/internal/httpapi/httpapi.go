@@ -424,10 +424,10 @@ func writeError(w http.ResponseWriter, code int, msg string) {
 
 func (s *Server) sendMail(to, subject, body string) {
 	if s.Mailer == nil {
-		s.logger.Info("mail (no mailer configured)", "to", to, "subject", subject)
+		s.logger.Warn("mail unavailable")
 		return
 	}
 	if err := s.Mailer(to, subject, body); err != nil {
-		s.logger.Error("send mail failed", "to", to, "err", err)
+		s.logger.Error("alert mail submission failed")
 	}
 }
