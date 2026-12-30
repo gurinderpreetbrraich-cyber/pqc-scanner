@@ -20,24 +20,26 @@ export function WatchForm({ host }: { host: string }) {
         body: JSON.stringify({ host, email: email.trim() }),
       });
       const data = await res.json().catch(() => ({}));
-      if (!res.ok) throw new Error(data.error ?? "Subscription failed");
+      if (res.status !== 202 || data?.status !== "pending_confirmation") {
+        throw new Error(data?.error ?? "Could not verify the subscription. Try again.");
+      }
       setState("done");
       setMessage(data.message ?? "Check your email to confirm.");
     } catch (err) {
       setState("error");
-      setMessage(err instanceof Error ? err.message : "Subscription failed");
+      setMessage(err instanceof TypeError ? "Connection failed. Check your network and try again." : err instanceof Error ? err.message : "Subscription failed");
     }
   }
 
   return (
     <section className="mt-12 border border-rule p-5 print:hidden">
       <h3 className="font-mono text-[11px] font-semibold uppercase tracking-[0.18em] text-zinc-500">
-        Weekly re-scan · regression alerts
+        Weekly monitoring
       </h3>
       <p className="mt-2 text-sm leading-relaxed text-zinc-600 dark:text-zinc-400">
-        We re-scan <span className="font-mono">{host}</span> every week and
-        email you only if posture regresses — score drop or ML-KEM lost.
-        Double opt-in; unsubscribe in every alert.
+        After email confirmation, we check <span className="font-mono">{host}</span> every week and
+        email you when we detect a regression.
+        Each alert includes an unsubscribe link.
       </p>
       {state === "done" ? (
         <p role="status" className="mt-4 font-mono text-sm text-signal">{message}</p>
@@ -48,6 +50,8 @@ export function WatchForm({ host }: { host: string }) {
             id="watch-email"
             type="email"
             required
+            autoComplete="email"
+            disabled={state === "working"}
             value={email}
             onChange={(e) => setEmail(e.target.value)}
             placeholder="you@company.com"
@@ -58,7 +62,7 @@ export function WatchForm({ host }: { host: string }) {
             disabled={state === "working"}
             className="shrink-0 bg-signal px-5 py-3 font-mono text-sm font-semibold uppercase tracking-[0.12em] text-white transition-opacity hover:opacity-90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-signal disabled:opacity-50 dark:text-zinc-950"
           >
-            {state === "working" ? "Subscribing…" : "Watch this domain"}
+            {state === "working" ? "Sending…" : "Request alerts"}
           </button>
         </form>
       )}

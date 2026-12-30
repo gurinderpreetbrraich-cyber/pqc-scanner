@@ -58,7 +58,7 @@ func main() {
 		server.Mailer = resendMailer(key, from)
 		logger.Info("mailer configured", "provider", "resend")
 	} else {
-		logger.Warn("RESEND_API_KEY not set; watch emails will only be logged")
+		logger.Warn("RESEND_API_KEY not set; new watch subscriptions unavailable")
 	}
 	// Weekly watch scheduler: check hourly. Note Render free tier sleeps
 	// when idle, so checks run when the service is awake; an external

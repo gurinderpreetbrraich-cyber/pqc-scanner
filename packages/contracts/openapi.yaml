@@ -93,7 +93,7 @@ paths:
                 email: { type: string, format: email }
       responses:
         "202":
-          description: Pending email confirmation
+          description: Confirmation submitted or watch already active
           content:
             application/json:
               schema:
@@ -103,9 +103,59 @@ paths:
                   host: { type: string }
                   message: { type: string }
         "400": { $ref: "#/components/responses/BadRequest" }
+        "429": { $ref: "#/components/responses/RateLimited" }
+        "500": { $ref: "#/components/responses/WatchError" }
+        "503": { $ref: "#/components/responses/WatchError" }
+
+  /v1/watches/confirm:
+    get:
+      summary: Confirm weekly scans
+      parameters:
+        - name: token
+          in: query
+          required: true
+          schema: { type: string }
+      responses:
+        "200":
+          description: Watch updated
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [status]
+                properties:
+                  status: { type: string }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "503": { $ref: "#/components/responses/WatchError" }
+
+  /v1/watches/unsubscribe:
+    get:
+      summary: Unsubscribe from weekly scans
+      parameters:
+        - name: token
+          in: query
+          required: true
+          schema: { type: string }
+      responses:
+        "200":
+          description: Watch updated
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [status]
+                properties:
+                  status: { type: string }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "503": { $ref: "#/components/responses/WatchError" }
 
 components:
   responses:
+    WatchError:
+      description: Could not process the watch or submit confirmation mail
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
     BadRequest:
       description: Invalid request
       content:

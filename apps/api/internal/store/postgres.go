@@ -167,12 +167,12 @@ func (p *Postgres) ListByHost(ctx context.Context, host string, limit int) ([]*h
 	return out, rows.Err()
 }
 
-func (p *Postgres) CreateWatch(ctx context.Context, w *httpapi.Watch) error {
-	_, err := p.pool.Exec(ctx,
+func (p *Postgres) CreateWatch(ctx context.Context, w *httpapi.Watch) (bool, error) {
+	tag, err := p.pool.Exec(ctx,
 		`INSERT INTO watches (id, host, email, token, created_at) VALUES ($1,$2,$3,$4,$5)
-		 ON CONFLICT (host, email) DO UPDATE SET token=EXCLUDED.token, confirmed=false`,
+		 ON CONFLICT (host, email) DO UPDATE SET token=EXCLUDED.token, created_at=EXCLUDED.created_at WHERE NOT watches.confirmed`,
 		w.ID, w.Host, w.Email, w.Token, w.CreatedAt)
-	return err
+	return tag.RowsAffected() > 0, err
 }
 
 func (p *Postgres) ConfirmWatch(ctx context.Context, token string) (bool, error) {
