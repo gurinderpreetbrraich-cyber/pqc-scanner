@@ -39,7 +39,7 @@ func TestScoreClassicalOnly(t *testing.T) {
 	for _, f := range findings {
 		joined += f.Title + "\n"
 	}
-	for _, want := range []string{"Classical key exchange", "Legacy TLS", "expires soon"} {
+	for _, want := range []string{"X25519MLKEM768 not observed", "Legacy TLS", "expires soon"} {
 		if !strings.Contains(joined, want) {
 			t.Fatalf("missing finding %q in:\n%s", want, joined)
 		}

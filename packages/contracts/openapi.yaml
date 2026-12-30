@@ -75,6 +75,7 @@ paths:
                         created_at: { type: string, format: date-time }
                         score: { type: integer }
                         quantum_safe_key_exchange: { type: boolean }
+                        inconclusive: { type: boolean, description: "When true ignore the numeric score and exclude this result from comparisons." }
                         verdict: { type: string }
         "400": { $ref: "#/components/responses/BadRequest" }
 
@@ -151,6 +152,8 @@ components:
         verdict: { type: string }
         score: { type: integer, minimum: 0, maximum: 100 }
         quantum_safe_key_exchange: { type: boolean }
+        inconclusive: { type: boolean, description: "When true ignore the numeric score and exclude this result from comparisons." }
+        assessment_version: { type: integer, description: "Version of the evidence classification rules." }
         findings:
           type: array
           items: { $ref: "#/components/schemas/Finding" }
@@ -176,6 +179,7 @@ components:
               success: { type: boolean }
               version: { type: string }
               cipher: { type: string }
+              group: { type: string }
               error: { type: string }
         certificate:
           type: object

@@ -23,6 +23,7 @@ import (
 )
 
 type Probe struct {
+	Group   string `json:"group,omitempty"`
 	Name    string `json:"name"`
 	Success bool   `json:"success"`
 	Version string `json:"version,omitempty"`
@@ -53,16 +54,18 @@ type Finding struct {
 }
 
 type Report struct {
-	Host          string    `json:"host"`
-	Port          string    `json:"port"`
-	ScannedAt     time.Time `json:"scanned_at"`
-	QuantumSafeKE bool      `json:"quantum_safe_key_exchange"`
-	Verdict       string    `json:"verdict"`
-	Score         int       `json:"score"` // 0-100, posture score, not a security guarantee
-	Probes        []Probe   `json:"probes"`
-	Certificate   *CertInfo `json:"certificate,omitempty"`
-	Findings      []Finding `json:"findings"`
-	Unknowns      []string  `json:"unknowns"`
+	AssessmentVersion int       `json:"assessment_version,omitempty"`
+	Inconclusive      bool      `json:"inconclusive"`
+	Host              string    `json:"host"`
+	Port              string    `json:"port"`
+	ScannedAt         time.Time `json:"scanned_at"`
+	QuantumSafeKE     bool      `json:"quantum_safe_key_exchange"`
+	Verdict           string    `json:"verdict"`
+	Score             int       `json:"score"` // 0-100, posture score, not a security guarantee
+	Probes            []Probe   `json:"probes"`
+	Certificate       *CertInfo `json:"certificate,omitempty"`
+	Findings          []Finding `json:"findings"`
+	Unknowns          []string  `json:"unknowns"`
 }
 
 type Options struct {
@@ -106,6 +109,9 @@ func probe(ctx context.Context, host, port, name string, cfg *tls.Config, timeou
 	defer conn.Close()
 	state := conn.ConnectionState()
 	p.Success = true
+	if state.CurveID != 0 {
+		p.Group = state.CurveID.String()
+	}
 	p.Version = tls.VersionName(state.Version)
 	p.Cipher = tls.CipherSuiteName(state.CipherSuite)
 	return p, &state
@@ -149,7 +155,7 @@ func Scan(ctx context.Context, host, port string, opts Options) (*Report, error)
 	pqCfg.CurvePreferences = []tls.CurveID{tls.X25519MLKEM768}
 	pqProbe, _ := probe(ctx, host, port, "post-quantum only (X25519MLKEM768)", pqCfg, opts.Timeout)
 	rep.Probes = append(rep.Probes, pqProbe)
-	rep.QuantumSafeKE = pqProbe.Success
+	rep.assess(browserProbe, pqProbe)
 
 	// 3. Classical-only probe: does the server still accept classical KE?
 	classicalCfg := baseConfig(host, opts.RootCAs)
@@ -179,13 +185,6 @@ func Scan(ctx context.Context, host, port string, opts Options) (*Report, error)
 	}
 
 	rep.Findings, rep.Score = score(rep, browserProbe)
-	if rep.QuantumSafeKE {
-		rep.Verdict = "Quantum-safe key exchange (hybrid ML-KEM supported)"
-	} else if browserProbe.Success {
-		rep.Verdict = "Not quantum-safe yet (classical key exchange only)"
-	} else {
-		rep.Verdict = "Could not complete a TLS handshake"
-	}
 	rep.Unknowns = []string{
 		"Origin/backend connections behind a CDN or load balancer",
 		"Internal encryption (databases, backups, queues) and code-level cryptography",
@@ -224,3 +223,28 @@ func certInfo(state *tls.ConnectionState) *CertInfo {
 }
 
 var _ = x509.Certificate{} // keep x509 referenced for future chain checks
+
+// assess separates observing a group from having enough evidence to score.
+// Go exposes peer alerts over TCP as net.OpError with a private TLS error.
+// Only known negotiation alerts count. Unrecognized errors fail closed.
+func (r *Report) assess(browser, hybrid Probe) {
+	r.AssessmentVersion = 1
+	r.QuantumSafeKE = hybrid.Success || (browser.Success && browser.Group == tls.X25519MLKEM768.String())
+	rejected := hybrid.Error == "remote error: tls: handshake failure" ||
+		hybrid.Error == "remote error: tls: protocol version not supported"
+	r.Inconclusive = !browser.Success || (!r.QuantumSafeKE && !rejected)
+	switch {
+	case r.Inconclusive:
+		r.Verdict = "Inconclusive measurement. Retry before comparing scores."
+	case r.QuantumSafeKE:
+		r.Verdict = "Hybrid X25519MLKEM768 observed on this endpoint"
+	default:
+		r.Verdict = "X25519MLKEM768 was not observed in this scan"
+	}
+}
+
+// Comparable excludes partial measurements and older negative reports
+// that did not distinguish network errors from negotiation failures.
+func (r *Report) Comparable() bool {
+	return r != nil && !r.Inconclusive && (r.QuantumSafeKE || r.AssessmentVersion > 0)
+}

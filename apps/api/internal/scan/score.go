@@ -13,27 +13,25 @@ func score(rep *Report, browser Probe) ([]Finding, int) {
 	points := 0
 
 	// Key exchange — the harvest-now-decrypt-later question. 50 points.
+	if rep.Inconclusive {
+		findings = append(findings, Finding{
+			Severity: "info", Title: "Measurement incomplete",
+			Evidence: "The default or hybrid handshake did not provide enough evidence for a comparable score.",
+			Action:   "Check connectivity and certificate validity, then repeat the scan.",
+		})
+	}
 	if rep.QuantumSafeKE {
 		points += 50
 		findings = append(findings, Finding{
-			Severity: "good",
-			Title:    "Post-quantum key exchange supported",
-			Evidence: "Handshake succeeded offering only X25519MLKEM768 (hybrid X25519 + ML-KEM-768, FIPS 203).",
-			Action:   "Confirm browsers negotiate it by default and check the origin/backend leg separately.",
+			Severity: "good", Title: "Hybrid key exchange observed",
+			Evidence: "A verified TLS handshake negotiated X25519MLKEM768 on this endpoint.",
+			Action:   "Check the connection between the edge and origin separately.",
 		})
-	} else if browser.Success {
+	} else if !rep.Inconclusive {
 		findings = append(findings, Finding{
-			Severity: "warning",
-			Title:    "Classical key exchange only — quantum-vulnerable",
-			Evidence: "X25519MLKEM768-only handshake failed while a classical handshake succeeded. Recorded traffic could be decrypted by a future quantum computer (harvest now, decrypt later).",
-			Action:   "Enable TLS 1.3 hybrid ML-KEM key exchange (upgrade TLS library/CDN settings); prioritise if data must stay secret for years.",
-		})
-	} else {
-		findings = append(findings, Finding{
-			Severity: "critical",
-			Title:    "No successful TLS handshake",
-			Evidence: "Browser-like probe failed: " + browser.Error,
-			Action:   "Verify the host/port serves HTTPS and the certificate chain is valid.",
+			Severity: "warning", Title: "X25519MLKEM768 not observed",
+			Evidence: "The default handshake succeeded. The peer returned a negotiation alert for the hybrid-only handshake.",
+			Action:   "Review TLS settings with your provider and repeat the measurement.",
 		})
 	}
 
@@ -55,7 +53,7 @@ func score(rep *Report, browser Probe) ([]Finding, int) {
 			Title:    "TLS 1.3 negotiated",
 			Evidence: fmt.Sprintf("Browser-like probe negotiated %s with %s.", browser.Version, browser.Cipher),
 		})
-	} else if tls12 {
+	} else if tls12 && browser.Success {
 		points += 6
 		findings = append(findings, Finding{
 			Severity: "hygiene",
@@ -146,7 +144,7 @@ func score(rep *Report, browser Probe) ([]Finding, int) {
 				Title:    "Classical certificate (expected today)",
 				Evidence: fmt.Sprintf("Key %s, signature %s, issuer %s, expires in %d days. Browsers do not yet accept ML-DSA certificates on the public web.",
 					c.KeyDetail, c.SignatureAlgo, c.Issuer, c.DaysToExpiry),
-				Action:   "Track ML-DSA migration; authentication moves after key exchange.",
+				Action: "Track ML-DSA migration; authentication moves after key exchange.",
 			})
 		}
 		if !c.OCSPStapled {

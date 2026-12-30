@@ -215,5 +215,5 @@ func quantumSafeLabel(r *scan.Report) string {
 	if r.QuantumSafeKE {
 		return "supported (hybrid ML-KEM)"
 	}
-	return "NOT supported (classical only)"
+	return "X25519MLKEM768 not observed"
 }

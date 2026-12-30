@@ -107,15 +107,15 @@ func (s *MemoryStore) ListByHost(_ context.Context, host string, limit int) ([]*
 type Scanner func(ctx context.Context, host, port string) (*scan.Report, error)
 
 type Server struct {
-	Store        Store
-	Watches      WatchStore
-	Scan         Scanner
+	Store   Store
+	Watches WatchStore
+	Scan    Scanner
 	// Mailer sends alert/confirmation email; nil logs instead (dev).
 	Mailer func(to, subject, body string) error
 	// PublicBaseURL is this API's public origin (confirm links).
 	PublicBaseURL string
 	// WebBaseURL is the web app origin (report links).
-	WebBaseURL string
+	WebBaseURL     string
 	AllowedOrigins []string
 	// Rate limit: max scans per IP per window.
 	RateLimit  int
@@ -253,6 +253,18 @@ func (s *Server) getScan(w http.ResponseWriter, r *http.Request) {
 	}
 	switch rec.Status {
 	case StatusComplete:
+		if rec.Report == nil {
+			writeError(w, http.StatusInternalServerError, "missing scan report")
+			return
+		}
+		if !rec.Report.Comparable() && !rec.Report.Inconclusive {
+			// Never reissue a legacy negative claim as definitive.
+			legacy := *rec.Report
+			legacy.Inconclusive = true
+			legacy.Verdict = "Earlier measurement. Repeat this scan before drawing conclusions."
+			legacy.Findings = []scan.Finding{{Severity: "info", Title: "Earlier report", Evidence: "This scan predates measurement quality checks."}}
+			rec.Report = &legacy
+		}
 		// Contract shape: the report itself, plus status/scan_id for polling
 		// and a change summary vs the previous complete scan of this host.
 		writeJSON(w, http.StatusOK, struct {
@@ -274,21 +286,24 @@ func (s *Server) getScan(w http.ResponseWriter, r *http.Request) {
 
 // Change summarises movement vs the previous complete scan of the host.
 type Change struct {
-	PreviousScanID     string    `json:"previous_scan_id"`
-	PreviousScannedAt  time.Time `json:"previous_scanned_at"`
-	ScoreDelta         int       `json:"score_delta"`
-	QuantumSafeChange  string    `json:"quantum_safe_change"` // gained|lost|unchanged
-	Regression         bool      `json:"regression"`
+	PreviousScanID    string    `json:"previous_scan_id"`
+	PreviousScannedAt time.Time `json:"previous_scanned_at"`
+	ScoreDelta        int       `json:"score_delta"`
+	QuantumSafeChange string    `json:"quantum_safe_change"` // gained|lost|unchanged
+	Regression        bool      `json:"regression"`
 }
 
 func (s *Server) changeSince(ctx context.Context, rec *Record) *Change {
+	if !rec.Report.Comparable() {
+		return nil
+	}
 	history, err := s.Store.ListByHost(ctx, rec.Host, 50)
 	if err != nil {
 		s.logger.Warn("history lookup failed", "err", err)
 		return nil
 	}
 	for _, prev := range history {
-		if prev.ID == rec.ID || prev.Status != StatusComplete || prev.Report == nil {
+		if prev.ID == rec.ID || prev.Status != StatusComplete || !prev.Report.Comparable() {
 			continue
 		}
 		if !prev.CreatedAt.Before(rec.CreatedAt) {
@@ -316,12 +331,13 @@ func (s *Server) changeSince(ctx context.Context, rec *Record) *Change {
 }
 
 type historyEntry struct {
-	ScanID            string    `json:"scan_id"`
-	Status            Status    `json:"status"`
-	CreatedAt         time.Time `json:"created_at"`
-	Score             *int      `json:"score,omitempty"`
-	QuantumSafeKE     *bool     `json:"quantum_safe_key_exchange,omitempty"`
-	Verdict           string    `json:"verdict,omitempty"`
+	Inconclusive  bool      `json:"inconclusive,omitempty"`
+	ScanID        string    `json:"scan_id"`
+	Status        Status    `json:"status"`
+	CreatedAt     time.Time `json:"created_at"`
+	Score         *int      `json:"score,omitempty"`
+	QuantumSafeKE *bool     `json:"quantum_safe_key_exchange,omitempty"`
+	Verdict       string    `json:"verdict,omitempty"`
 }
 
 func (s *Server) listDomainScans(w http.ResponseWriter, r *http.Request) {
@@ -339,7 +355,10 @@ func (s *Server) listDomainScans(w http.ResponseWriter, r *http.Request) {
 	entries := make([]historyEntry, 0, len(records))
 	for _, rec := range records {
 		e := historyEntry{ScanID: rec.ID, Status: rec.Status, CreatedAt: rec.CreatedAt}
-		if rec.Report != nil {
+		if rec.Report != nil && !rec.Report.Comparable() {
+			e.Inconclusive = true
+			e.Verdict = "Inconclusive measurement"
+		} else if rec.Report != nil {
 			e.Score = &rec.Report.Score
 			e.QuantumSafeKE = &rec.Report.QuantumSafeKE
 			e.Verdict = rec.Report.Verdict
