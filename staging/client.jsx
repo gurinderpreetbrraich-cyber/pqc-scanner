@@ -2,7 +2,7 @@ import {createRoot} from "react-dom/client";
 import {useEffect,useState} from "react";
 import {ClerkProvider, SignIn, UserButton, OrganizationSwitcher, useAuth, useClerk, PricingTable} from "@clerk/react";
 
-function Billing({getToken,orgId}) {
+function Billing({getToken,orgId,ready}) {
   const clerk=useClerk();
   const [attempt,refresh]=useState(0);
   const [state,setState]=useState(null);
@@ -29,7 +29,7 @@ function Billing({getToken,orgId}) {
   const returning=new URLSearchParams(location.search).get("billing")==="return";
   const manage=()=>orgId?clerk.openOrganizationProfile():clerk.openUserProfile();
   return <>
-    <nav><OrganizationSwitcher hidePersonal={false} afterCreateOrganizationUrl="/" afterSelectOrganizationUrl="/" afterSelectPersonalUrl="/"/><UserButton/></nav>
+    <nav>{ready.organizations && <OrganizationSwitcher hidePersonal={false} afterCreateOrganizationUrl="/" afterSelectOrganizationUrl="/" afterSelectPersonalUrl="/"/>}<UserButton/></nav>
     <section aria-live="polite">
       {failed?<p role="alert">Session verification failed. Sign in again or refresh.</p>:!state?<p>Verifying session…</p>:<>
         <strong>Verified · {state.buyer==="user"?"Personal":"Organization"} · {state.plan}</strong>
@@ -37,20 +37,28 @@ function Billing({getToken,orgId}) {
         {!state.admin && <p>Only organization admins can test checkout.</p>}
       </>}
       <nav><button className="action" onClick={check}>Refresh plan</button>
-      {!failed && state?.admin && <button className="action" onClick={manage}>Manage test subscription</button>}</nav>
+      {!failed && state?.admin && ready[state.buyer] && <button className="action" onClick={manage}>Manage test subscription</button>}</nav>
     </section>
-    {!failed && state?.admin && !state.included && !returning &&
+    {!failed && state?.admin && ready[state.buyer] && !state.included && !returning &&
       <PricingTable for={state.buyer} newSubscriptionRedirectUrl="/dashboard?billing=return"/>}
   </>;
 }
-function App(){
+function App({ready}){
   const {isLoaded,isSignedIn,sessionId,orgId,orgRole,getToken}=useAuth();
   if(!isLoaded) return <p>Loading development session…</p>;
   if(!isSignedIn) return <div className="signin"><SignIn routing="hash" withSignUp fallbackRedirectUrl="/"/></div>;
-  return <Billing key={[sessionId,orgId,orgRole].join(":")} orgId={orgId} getToken={getToken}/>;
+  return <Billing ready={ready} key={[sessionId,orgId,orgRole].join(":")} orgId={orgId} getToken={getToken}/>;
 }
 const root=createRoot(document.getElementById("root"));
-fetch("/config").then(r=>r.json()).then(({key})=>{
+fetch("/config").then(r=>r.json()).then(({key,ready})=>{
   if (!key.startsWith("pk_test_")) throw Error();
-  root.render(<ClerkProvider publishableKey={key} afterSignOutUrl="/"><App/></ClerkProvider>);
+  root.render(<>
+    {(!ready.user || !ready.organization) && <section>
+      <strong>Clerk Development setup</strong>
+      {!ready.organizations && <p>Enable Organizations with personal accounts allowed.</p>}
+      {!ready.user && <p>Personal checkout needs an enabled user plan with a test price.</p>}
+      {!ready.organization && <p>Team checkout needs an enabled organization plan with a test price.</p>}
+      <small>After setup, wait 30 seconds and reload. Sign-in can be tested separately.</small>
+    </section>}
+    <ClerkProvider publishableKey={key} afterSignOutUrl="/"><App ready={ready}/></ClerkProvider></>);
 }).catch(()=>root.render(<p>Missing development configuration.</p>));

@@ -27,3 +27,16 @@ test("isolates buyer scopes and management roles",async()=>{
     assert.deepEqual(await verify(token,"org_a"),{buyer:"organization",admin:rol==="admin",plan:"team",included:true});
   }
 });
+
+test("missing settings and disabled organizations cannot open checkout",async()=>{
+  const {readiness}=await import("./auth.mjs");
+  const plan={enabled:true,has_paid_plans:true};
+  const env={commerce_settings:{billing:{user:plan,organization:plan}}};
+  assert.equal(readiness(null).user,false);
+  assert.equal(readiness(env).user,true);
+  assert.equal(readiness(env).organization,false);
+  env.organization_settings={enabled:true};
+  assert.equal(readiness(env).organization,true);
+  plan.has_paid_plans=false;
+  assert.equal(readiness(env).user,false);
+});

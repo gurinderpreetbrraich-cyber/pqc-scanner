@@ -27,3 +27,10 @@ export function verifier(key, origin, keys) {
       plan:values(p.pla).at(-1) ?? "free", included:values(p.fea).includes("ai_planning")};
   };
 }
+
+export function readiness(environment) {
+  const billing = environment?.commerce_settings?.billing;
+  const organizations = environment?.organization_settings?.enabled === true;
+  const ready = scope => scope?.enabled === true && scope.has_paid_plans === true;
+  return {organizations, user:ready(billing?.user), organization:organizations && ready(billing?.organization)};
+}
