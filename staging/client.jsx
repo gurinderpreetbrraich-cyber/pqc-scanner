@@ -5,38 +5,56 @@ import {ClerkProvider, SignIn, UserButton, OrganizationSwitcher, useAuth, useCle
 function Billing({getToken,orgId,ready}) {
   const clerk=useClerk();
   const [attempt,refresh]=useState(0);
-  const [state,setState]=useState(null);
-  const [failed,setFailed]=useState(false);
+  const returning=new URLSearchParams(location.search).get("billing")==="return";
+  const [result,setResult]=useState(null);
+  const pending=result?.attempt!==attempt;
+  const state=result?.data;
+  const failed=result?.error;
   const check=()=>refresh(n=>n+1);
   useEffect(()=>{
     const ctrl=new AbortController();
+    const timer=setTimeout(()=>{
+      ctrl.abort();
+      setResult({attempt,error:"Plan check timed out. Check your connection and try Refresh plan again."});
+    },15000);
     async function load(){
-      setFailed(false);
       try {
         const token=await getToken({skipCache:true});
-        if (!token || ctrl.signal.aborted) throw Error();
+        if (ctrl.signal.aborted) return;
+        if (!token) throw Error("session");
         const r=await fetch("/session",{signal:ctrl.signal,redirect:"error",cache:"no-store",
           headers:{Authorization:"Bearer "+token,"X-Workspace":orgId||""}});
-        if(!r.ok) throw Error();
+        if(!r.ok) throw Error(r.status===401?"session":"server");
         const data=await r.json();
-        if(!ctrl.signal.aborted) setState(data);
-      } catch {if(!ctrl.signal.aborted) setFailed(true);}
+        if(!ctrl.signal.aborted) setResult({attempt,data,time:new Date().toLocaleTimeString()});
+      } catch (err) {
+        if(!ctrl.signal.aborted) setResult({attempt,error:err.message==="session"?
+          "Session verification failed. Sign out and sign back in to this workspace.":
+          "Could not reach the plan service. Try Refresh plan again."});
+      } finally { clearTimeout(timer); }
     }
     load();
     window.addEventListener("focus",check);
-    return ()=>{ctrl.abort();window.removeEventListener("focus",check);};
+    return ()=>{ctrl.abort();clearTimeout(timer);window.removeEventListener("focus",check);};
   },[attempt,getToken,orgId]);
-  const returning=new URLSearchParams(location.search).get("billing")==="return";
+  const retrying=returning && state && !state.included && attempt<3;
+  useEffect(()=>{
+    if(pending || !retrying) return;
+    const retry=setTimeout(check,3000);
+    return ()=>clearTimeout(retry);
+  },[pending,retrying,attempt]);
   const manage=()=>orgId?clerk.openOrganizationProfile():clerk.openUserProfile();
   return <>
     <nav>{ready.organizations && <OrganizationSwitcher hidePersonal={false} afterCreateOrganizationUrl="/" afterSelectOrganizationUrl="/" afterSelectPersonalUrl="/"/>}<UserButton/></nav>
     <section aria-live="polite">
-      {failed?<p role="alert">Session verification failed. Sign in again or refresh.</p>:!state?<p>Verifying session…</p>:<>
+      {failed?<p role="alert">{failed}</p>:!state?<p>Verifying session…</p>:<>
         <strong>Verified · {state.buyer==="user"?"Personal":"Organization"} · {state.plan}</strong>
-        <p>{state.included?"AI planning is included in this test plan.":returning?"Access pending. Refresh before attempting another checkout.":"AI planning is not included."}</p>
+        <p>{state.included?"AI planning is included in this test plan.":retrying?"Waiting for Clerk. Checking again shortly…":returning?"Access is still pending. Check Manage test subscription before trying another purchase.":"AI planning is not included."}</p>
         {!state.admin && <p>Only organization admins can test checkout.</p>}
       </>}
-      <nav><button className="action" onClick={check}>Refresh plan</button>
+      <p role="status">{pending?"Checking the latest plan with Clerk…":state?
+        "Last verified at "+result.time+" · Check "+(attempt+1):"Plan unavailable"}</p>
+      <nav><button type="button" className="action" disabled={pending} onClick={check}>{pending?"Checking…":"Refresh plan"}</button>
       {!failed && state?.admin && ready[state.buyer] && <button className="action" onClick={manage}>Manage test subscription</button>}</nav>
     </section>
     {!failed && state?.admin && ready[state.buyer] && !state.included && !returning &&
