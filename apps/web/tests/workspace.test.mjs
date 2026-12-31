@@ -48,3 +48,22 @@ test("monitor requests bind to the expected organization", async (t) => {
     ["DELETE", "/v1/workspace/monitors/id"],
   ]);
 });
+
+test("planning and preferences send only requested fields to workspace routes", async (t) => {
+  const calls = [];
+  t.mock.method(globalThis, "fetch", async (url, options) => {
+    assert.equal(options.headers["X-Workspace"],"org_demo");
+    calls.push([options.method,new URL(url).pathname,options.body]);
+    return Response.json({});
+  });
+  const session = async () => "fixture";
+  const prefs = { onboarded: true, regressions: false, retries: true };
+  await workspaceRequest(session, "", { orgId: "org_demo", resource: "settings", payload: prefs });
+  await workspaceRequest(session, "/id/plan", { orgId: "org_demo", payload: {ai:true} });
+  await workspaceRequest(session, "", { orgId: "org_demo", resource: "audit" });
+  assert.deepEqual(calls, [
+    ["POST","/v1/workspace/settings",JSON.stringify(prefs)],
+    ["POST","/v1/workspace/scans/id/plan",'{"ai":true}'],
+    ["GET","/v1/workspace/audit",undefined],
+  ]);
+});
