@@ -20,6 +20,9 @@ func Workspace(ctx context.Context) string {
 }
 
 type Identity struct {
+	Actor string
+	Plan  string
+	AI    bool
 	Scope string
 	Org   string
 	Role  string
@@ -29,6 +32,8 @@ type VerifySession func(string) (Identity, error)
 
 type sessionClaims struct {
 	jwt.RegisteredClaims
+	Plan         string `json:"pla"`
+	Features     string `json:"fea"`
 	Organization *struct {
 		ID   string `json:"id"`
 		Role string `json:"rol"`
@@ -65,13 +70,13 @@ func ClerkVerifier(issuer, key string, origins []string) (VerifySession, error) 
 			org, role = c.Organization.ID, c.Organization.Role
 		}
 		if org == "" && role == "" {
-			return Identity{Scope: issuer + "|" + c.Subject, Role: "owner"}, nil
+			return c.identity(issuer+"|"+c.Subject, "", "owner"), nil
 		}
 		role = strings.TrimPrefix(role, "org:")
 		if !strings.HasPrefix(org, "org_") || !slices.Contains([]string{"admin", "analyst", "member", "viewer"}, role) {
 			return Identity{}, errors.New("unsupported organization or role")
 		}
-		return Identity{Scope: "team:" + issuer + "|" + org, Org: org, Role: role}, nil
+		return c.identity("team:"+issuer+"|"+org, org, role), nil
 	}, nil
 }
 
@@ -89,17 +94,32 @@ func (s *Server) private(next http.Handler) http.Handler {
 					writeError(w, 403, "Workspace changed. Reload the dashboard.")
 					return
 				}
-				if r.Method != "GET" && r.Method != "HEAD" && id.Role != "admin" && id.Role != "owner" &&
-					!(r.Method == "POST" && r.URL.Path == "/v1/workspace/scans" && id.Role == "analyst") {
-					writeError(w, 403, "Your role does not allow this action.")
-					return
-				}
 				ctx := context.WithValue(r.Context(), workspaceKey{}, id.Scope)
-				next.ServeHTTP(w, r.WithContext(ctx))
+				ctx = context.WithValue(ctx, identityKey{}, id)
+				s.serveMember(w, r.WithContext(ctx), next, id)
 				return
 			}
 		}
 		w.Header().Set("WWW-Authenticate", "Bearer")
 		writeError(w, 401, "Sign in to open your workspace.")
 	})
+}
+
+type identityKey struct{}
+
+func member(ctx context.Context) Identity { id, _ := ctx.Value(identityKey{}).(Identity); return id }
+
+func (c sessionClaims) identity(scope, org, role string) Identity {
+	prefix := "u:"
+	if org != "" {
+		prefix = "o:"
+	}
+	id := Identity{Actor: c.Subject, Scope: scope, Org: org, Role: role, Plan: "free"}
+	for _, entry := range strings.Split(c.Plan, ",") {
+		if slug, ok := strings.CutPrefix(entry, prefix); ok && slug != "" {
+			id.Plan = slug
+		}
+	}
+	id.AI = slices.Contains(strings.Split(c.Features, ","), prefix+"ai_planning")
+	return id
 }

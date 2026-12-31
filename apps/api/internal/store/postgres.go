@@ -18,6 +18,18 @@ import (
 const schema = `
 -- Serialize schema bootstrap across API replicas and concurrent test packages.
 SELECT pg_advisory_xact_lock(75120340);
+CREATE TABLE IF NOT EXISTS member_preferences (
+ workspace TEXT NOT NULL CHECK(workspace <> ''),
+ actor TEXT NOT NULL CHECK(actor <> ''),
+ onboarded BOOLEAN NOT NULL, regressions BOOLEAN NOT NULL, retries BOOLEAN NOT NULL,
+ PRIMARY KEY(workspace,actor)
+);
+CREATE TABLE IF NOT EXISTS workspace_events (
+ seq BIGSERIAL PRIMARY KEY, workspace TEXT NOT NULL CHECK(workspace <> ''),
+ actor TEXT NOT NULL, happened_at TIMESTAMPTZ NOT NULL, action TEXT NOT NULL,
+ resource TEXT NOT NULL, status INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS workspace_events_recent ON workspace_events(workspace,seq DESC);
 CREATE TABLE IF NOT EXISTS scans (
 	id         UUID PRIMARY KEY,
 	host       TEXT NOT NULL,
