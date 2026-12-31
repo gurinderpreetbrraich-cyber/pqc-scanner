@@ -1,5 +1,6 @@
 "use client";
 
+import { checklist, planSections } from "@/lib/migration";
 import { useState } from "react";
 import type { ScanReport } from "@/lib/api";
 import type { components } from "@/lib/api-types";
@@ -18,7 +19,19 @@ function Planning({ report, id, getToken, orgId, settings }: Props) {
   const [plan, setPlan] = useState<Plan>();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const [copyStatus, setCopyStatus] = useState("");
+  const sections = plan ? planSections(plan, report.findings) : [];
+  async function copyPlan() {
+    try {
+      await navigator.clipboard.writeText(checklist(sections));
+      setCopyStatus("Checklist copied without raw evidence.");
+    } catch {
+      setCopyStatus("Clipboard unavailable. Select the steps to copy them.");
+    }
+  }
   async function generate(ai: boolean) {
+    setCopyStatus("");
+    setPlan(undefined);
     setBusy(true);
     setError("");
     try {
@@ -31,7 +44,7 @@ function Planning({ report, id, getToken, orgId, settings }: Props) {
   return (
     <details className="mb-3 border border-rule p-4">
       <summary className="cursor-pointer font-semibold text-signal">Migration plan</summary>
-      <p className="my-3 text-sm">Turn report recommendations into proposed phases and owners. Verify each step before implementation.</p>
+      <p className="my-3 text-sm">The free standard plan groups recommendations by priority and suggests owners. It uses only this report and makes no AI requests.</p>
       <div className="flex flex-wrap gap-2 print:hidden">
         <button className={secondary} disabled={busy} onClick={() => generate(false)}>Build standard plan</button>
         {settings?.ai_enabled && settings.ai_entitled && !report.inconclusive &&
@@ -54,15 +67,32 @@ function Planning({ report, id, getToken, orgId, settings }: Props) {
             inconclusive: "Verification needed before migration",
             fallback: "Standard schedule · AI result unavailable or invalid",
           }[plan.source]}</h3>
-          <ol>
-            {plan.steps.map((step) => (
-              <li key={step.finding} className="mt-3 border-t border-rule pt-3 text-sm">
-                <span className="font-mono text-xs uppercase tracking-wider text-signal">{step.phase} · {step.owner}</span>
-                <p className="my-1">{step.action}</p>
-                {step.finding > 0 && <p className="text-xs text-foreground/70">Finding {step.finding} · {report.findings[step.finding - 1]?.title}</p>}
-              </li>
-            ))}
-          </ol>
+          <div className="mt-3 flex flex-wrap items-center gap-3 print:hidden">
+            <button className={secondary} type="button" onClick={copyPlan}>Copy checklist</button>
+            <span role="status" className="text-xs">{copyStatus}</span>
+          </div>
+          {sections.map(({ phase, items }) => (
+            <section key={phase} className="mt-5 border-t border-rule pt-3">
+              <h4 className="font-semibold text-signal">{phase} · {items.length}</h4>
+              <ol className="divide-y divide-rule">
+                {items.map((step) => (
+                  <li key={step.finding} className="break-inside-avoid py-3 text-sm">
+                    <p className="text-xs font-semibold">
+                      {step.owner}{step.detail && <> · Finding {step.finding} · {step.detail.severity}</>}
+                    </p>
+                    <p className="my-1">{step.action}</p>
+                    {step.check && <p className="text-foreground/80"><strong>Verify</strong> · {step.check}</p>}
+                    {step.detail && (
+                      <details className="mt-2 text-xs">
+                        <summary className="cursor-pointer text-signal">{step.detail.title} · Evidence</summary>
+                        <p className="mt-1 wrap-anywhere">{step.detail.evidence || "No evidence recorded."}</p>
+                      </details>
+                    )}
+                  </li>
+                ))}
+              </ol>
+            </section>
+          ))}
         </div>
       )}
     </details>
