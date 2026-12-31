@@ -14,7 +14,8 @@ const states = {
   retry: "Retry pending",
 };
 
-export function Monitors({ getToken, orgId, admin, open }: {
+export function Monitors({ getToken, orgId, admin, open, preferences }: {
+  preferences?: components["schemas"]["Preferences"];
   getToken: Token; orgId?: string; admin: boolean; open: (id: string) => void;
 }) {
   const [items, setItems] = useState<Monitor[]>([]);
@@ -64,13 +65,16 @@ export function Monitors({ getToken, orgId, admin, open }: {
     }
   }
 
+  const notices = items.filter((m) =>
+    (m.state === "regression" && preferences?.regressions) ||
+    (m.state === "retry" && preferences?.retries));
   return (
     <section aria-label="Private monitoring" className="my-6 border border-rule bg-signal/[0.03] p-5">
       <div className="flex items-center justify-between gap-4">
         <h2 className="font-semibold">Weekly monitoring</h2>
         <button className="text-sm text-signal hover:underline" onClick={() => refresh((n) => n + 1)}>Refresh status</button>
       </div>
-      <p className="mt-1 text-sm text-foreground/70">Alerts appear here. The first check runs on the next hourly scheduler tick.</p>
+      <p className="mt-1 text-sm text-foreground/70">Choose notification banners in Settings. The first check runs on the next hourly scheduler tick.</p>
       {admin && ready && (
         <form className="mt-4 flex flex-col gap-2 sm:flex-row" onSubmit={(e) => { e.preventDefault(); void update(); }}>
           <input className="min-w-0 flex-1 border border-rule bg-background px-3 py-2" value={host}
@@ -81,7 +85,13 @@ export function Monitors({ getToken, orgId, admin, open }: {
       )}
       {error && <p role="alert" className="mt-3 text-sm text-red-700 dark:text-red-300">{error}</p>}
       {ready && !items.length && <p className="mt-4 text-sm">No domains monitored yet.</p>}
-      <ul aria-live="polite">
+      {notices.length > 0 && (
+        <div role="status" className="mt-4 border-l-2 border-amber-500 bg-amber-500/10 p-3 text-sm">
+          <strong>Monitoring notifications</strong>
+          {notices.map((m) => <p className="break-all" key={m.id}>{m.host} · {states[m.state]}</p>)}
+        </div>
+      )}
+      <ul>
         {items.map((item) => (
           <li key={item.id} className="mt-4 flex flex-wrap items-center gap-4 border-t border-rule pt-4 text-sm">
             <div className="mr-auto min-w-0">

@@ -5,6 +5,8 @@ import { Monitors } from "./monitors";
 import { Report } from "@/components/report";
 import type { ScanReport } from "@/lib/api";
 import { overview, workspaceRequest, type Entry, type Token } from "@/lib/workspace";
+import { SettingsPanel, useSettings } from "./settings-panel";
+import { ReportTools } from "./report-tools";
 import { ExportReport } from "./export-report";
 
 const label = "font-mono text-[11px] uppercase tracking-[0.13em]";
@@ -26,6 +28,7 @@ function result(row: Entry) {
 export function Workspace({ getToken, account, orgId, role }: {
   getToken: Token; account: ReactNode; orgId?: string; role: string;
 }) {
+  const settings = useSettings(getToken, orgId);
   const admin = role === "admin" || role === "owner";
   const canScan = admin || role === "analyst";
   const [rows, setRows] = useState<Entry[] | null>(null);
@@ -95,20 +98,22 @@ export function Workspace({ getToken, account, orgId, role }: {
       ) : !rows ? (
         <p role="status">Loading private scans…</p>
       ) : selected ? (
-        <PrivateReport orgId={orgId} key={selected} id={selected} getToken={getToken} back={() => select(null)} />
+        <PrivateReport canScan={canScan} settings={settings.data} orgId={orgId} key={selected} id={selected} getToken={getToken} back={() => select(null)} />
       ) : (
         <>
+          <SettingsPanel settings={settings} admin={admin} canScan={canScan} getToken={getToken} orgId={orgId}
+            hasReport={rows.some((row) => row.status === "complete")} />
           {canScan ? <div className="grid gap-5 border-y border-rule py-6 sm:grid-cols-[1fr_1.25fr] sm:items-center">
             <div>
               <h2 className="text-lg font-semibold">Run a private scan</h2>
               <p className="mt-1 text-sm text-foreground/70">Only scan domains you own or have permission to assess. Results stay in your workspace.</p>
             </div>
             <form onSubmit={start} className="flex min-w-0 flex-col gap-2 sm:flex-row">
-              <input className={input + " flex-1"} aria-label="Domain to scan privately" value={host} required placeholder="api.example.com" autoCapitalize="none" autoComplete="off" spellCheck={false} onChange={(e) => setHost(e.target.value)} disabled={busy} />
+              <input id="private-domain" className={input + " flex-1"} aria-label="Domain to scan privately" value={host} required placeholder="api.example.com" autoCapitalize="none" autoComplete="off" spellCheck={false} onChange={(e) => setHost(e.target.value)} disabled={busy} />
               <button className="bg-signal px-5 py-3 text-sm font-semibold text-white disabled:opacity-50 dark:text-zinc-950" disabled={busy || !host.trim()}>{busy ? "Starting…" : "Scan privately"}</button>
             </form>
           </div> : <p className="border-y border-rule py-4 text-sm">Read-only access. You can view and export team reports.</p>}
-          <Monitors getToken={getToken} orgId={orgId} admin={admin} open={select} />
+          <Monitors preferences={settings.data?.preferences} getToken={getToken} orgId={orgId} admin={admin} open={select} />
           {submitError && <p role="alert" className="mt-3 text-sm text-red-700 dark:text-red-300">{submitError}</p>}
           {rows.length === 0 ? (
             <div className="my-12 border border-dashed border-rule px-6 py-16 text-center">
@@ -169,7 +174,7 @@ export function Workspace({ getToken, account, orgId, role }: {
   );
 }
 
-function PrivateReport({ id, getToken, back, orgId }: { orgId?: string; id: string; getToken: Token; back: () => void }) {
+function PrivateReport({ id, getToken, back, orgId, canScan, settings }: { canScan: boolean; settings: ReturnType<typeof useSettings>["data"]; orgId?: string; id: string; getToken: Token; back: () => void }) {
   const [report, setReport] = useState<ScanReport | null>(null);
   const [error, setError] = useState("");
   useEffect(() => {
@@ -189,6 +194,7 @@ function PrivateReport({ id, getToken, back, orgId }: { orgId?: string; id: stri
         <button className={action} onClick={back}>← Recent scans</button>
         {report && <button className={action} onClick={() => window.print()}>Print</button>}
       </div>
+      {report && <ReportTools report={report} id={id} getToken={getToken} orgId={orgId} canScan={canScan} settings={settings} />}
       {report && <ExportReport report={report} />}
       {error ? <p role="alert">{error}</p> : report ? <Report report={report} /> : <p role="status">Loading report…</p>}
     </div>

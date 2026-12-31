@@ -1,3 +1,4 @@
+import type { components } from "./api-types";
 import type { DomainHistory } from "./api";
 
 export type Entry = DomainHistory["scans"][number] & { host: string };
@@ -6,15 +7,19 @@ export type Token = () => Promise<string | null>;
 export async function workspaceRequest<T>(
   getToken: Token,
   path: string,
-  options: { host?: string; signal?: AbortSignal; orgId?: string; monitor?: boolean; remove?: boolean } = {},
+  options: {
+    host?: string; signal?: AbortSignal; orgId?: string; monitor?: boolean; remove?: boolean;
+    resource?: "settings" | "audit";
+    payload?: components["schemas"]["Preferences"] | components["schemas"]["PlanRequest"];
+  } = {},
 ): Promise<T> {
   const token = await getToken();
   if (!token) throw new Error("Sign in again to continue.");
   const base = process.env.NEXT_PUBLIC_API_BASE_URL ?? "http://localhost:8080";
-  const resource = options.monitor ? "monitors" : "scans";
+  const resource = options.resource ?? (options.monitor ? "monitors" : "scans");
   const response = await fetch(`${base}/v1/workspace/${resource}${path}`, {
-    method: options.remove ? "DELETE" : options.host ? "POST" : "GET",
-    body: options.host ? JSON.stringify({ host: options.host }) : undefined,
+    method: options.remove ? "DELETE" : options.host || options.payload ? "POST" : "GET",
+    body: JSON.stringify(options.payload ?? (options.host ? { host: options.host } : undefined)),
     headers: {
       Authorization: `Bearer ${token}`,
       "Content-Type": "application/json",
