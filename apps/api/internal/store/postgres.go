@@ -143,10 +143,20 @@ func (p *Postgres) Update(ctx context.Context, id string, fn func(*httpapi.Recor
 		return err
 	}
 	defer tx.Rollback(ctx)
+
+	// Take UPDATE's table lock before SELECT FOR UPDATE. Otherwise schema
+	// bootstrap can hold a SHARE lock for index creation and wait for our
+	// row-share lock during ALTER while we wait to upgrade for UPDATE.
+	// ROW EXCLUSIVE is compatible with other writers. The row lock below
+	// still serializes mutations to the same scan.
+	table := scanTable(ctx)
+	if _, err := tx.Exec(ctx, "LOCK TABLE "+table+" IN ROW EXCLUSIVE MODE"); err != nil {
+		return err
+	}
 	var rec httpapi.Record
 	var reportJSON []byte
 	err = tx.QueryRow(ctx,
-		`SELECT id::text, host, status, report, error, created_at FROM `+scanTable(ctx)+` WHERE id=$1 AND workspace=$2 FOR UPDATE`, id, httpapi.Workspace(ctx)).
+		`SELECT id::text, host, status, report, error, created_at FROM `+table+` WHERE id=$1 AND workspace=$2 FOR UPDATE`, id, httpapi.Workspace(ctx)).
 		Scan(&rec.ID, &rec.Host, &rec.Status, &reportJSON, &rec.Error, &rec.CreatedAt)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil
@@ -170,7 +180,7 @@ func (p *Postgres) Update(ctx context.Context, id string, fn func(*httpapi.Recor
 		}
 	}
 	if _, err := tx.Exec(ctx,
-		`UPDATE `+scanTable(ctx)+` SET host=$2, status=$3, report=$4, error=$5, updated_at=now() WHERE id=$1 AND workspace=$6`,
+		`UPDATE `+table+` SET host=$2, status=$3, report=$4, error=$5, updated_at=now() WHERE id=$1 AND workspace=$6`,
 		rec.ID, rec.Host, rec.Status, out, rec.Error, httpapi.Workspace(ctx)); err != nil {
 		return err
 	}
