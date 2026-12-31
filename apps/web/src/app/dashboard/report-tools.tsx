@@ -39,13 +39,15 @@ function Planning({ admin, report, id, getToken, orgId, settings }: Props) {
           <button className={primary} disabled={busy} onClick={() => generate(true)}>Schedule with AI</button>}
       </div>
       {!report.inconclusive && settings && (
-        <p className="mt-2 text-xs leading-relaxed text-foreground/70">
+        <div className="mt-2 text-xs leading-relaxed text-foreground/70">
           {!settings.ai_enabled ? "AI scheduling is unavailable on this deployment." :
             !settings.ai_entitled ? (admin && settings.billing ?
-              <button className="font-medium text-signal underline" onClick={() => window.location.assign("/dashboard?billing=plans")}>Review workspace plans for AI scheduling</button> :
+              <form action="/dashboard" method="get">
+                <button name="billing" value="plans" className="font-medium text-signal underline">Review workspace plans for AI scheduling</button>
+              </form> :
               "Ask your workspace admin about AI planning.") :
               "AI scheduling sends finding numbers, categories and severities to OpenAI. Report text and domain names stay out of the request."}
-        </p>
+        </div>
       )}
       {busy && <p role="status">Preparing plan…</p>}
       {error && <p role="alert" className="mt-3 text-sm">{error}</p>}

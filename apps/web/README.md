@@ -34,3 +34,7 @@ Manage subscription and refresh the plan. Test the same return URL in an
 unpaid workspace and verify it grants no access. Check that analysts can
 generate eligible schedules but cannot see checkout, and that viewers cannot
 generate schedules. Verify management still opens with AI offline.
+
+Check [Clerk's supported countries](https://clerk.com/docs/guides/billing/overview)
+against the merchant account before enabling sales. Keep checkout disabled
+for unsupported merchants, including businesses based in India.
