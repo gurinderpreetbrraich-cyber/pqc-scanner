@@ -1,41 +1,50 @@
-# Deployment
+# First paid workspace rollout
 
-Goal: a public URL where real scans work (clean outbound TLS), at ~zero cost
-until validation proves people care.
+## Services
 
-## Architecture
-- Web (Next.js) -> Vercel (free Hobby tier), root directory `apps/web`
-- API (Go) -> Fly.io (recommended) or Render free
-- Env wiring: web needs `NEXT_PUBLIC_API_BASE_URL=https://<api-host>`;
-  API needs `ALLOWED_ORIGINS=https://<web-host>`
+1. Build the web app from `apps/web` with the public HTTPS API origin in
+   `NEXT_PUBLIC_API_BASE_URL` and the matching Clerk instance's
+   `NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY`. Rebuild when changing either.
+2. Run the Go API from `apps/api` behind HTTPS. The Fly and Render examples
+   can sleep. Use an always-on worker for scheduled checks. Start with one
+   instance and test scheduler behavior before scaling.
+3. Set `APP_ENV=staging` or `production` explicitly. Supply a persistent
+   `DATABASE_URL` with verified transport, backups and a tested restore.
+   Startup creates missing tables under an advisory lock. Set
+   `PUBLIC_BASE_URL` to the API origin and `ALLOWED_ORIGINS` to exact web
+   origins separated by commas without spaces or trailing slashes.
+   Set `CLERK_ISSUER` and `CLERK_JWT_KEY` (RSA public key) for this instance.
+   Configure a verified sender and Resend before offering email watches.
+4. Route traffic only after `GET /readyz` returns 204. A failed database
+   ping returns 503. Use `/healthz` for liveness. Neither probes billing or AI.
+   Alert on readiness failures, upstream error status and planner fallback logs.
 
-## Option A: Fly.io (recommended)
-Smallest machine ~$2.19/mo, covered by the $5/mo Free-plan usage allowance
-(card required). Auto-suspend when idle keeps usage near zero; wake is fast.
-1. Create account at fly.io, add card (Free plan).
-2. Install flyctl, `fly auth login`.
-3. In `apps/api`: `fly launch --no-deploy` (accept existing fly.toml,
-   pick a unique app name), then `fly deploy`.
-4. `curl https://<app>.fly.dev/healthz`
+## Paid access and provider checks
 
-## Option B: Render free
-No card. Free web service sleeps after 15 min idle; first request takes
-~1 minute to wake. Fine for demos, weak for validation outreach.
-1. Create account at render.com, connect GitHub.
-2. New -> Blueprint -> select this repo (uses render.yaml).
-3. Deploy; note the https://<name>.onrender.com URL.
+- Begin with `CLERK_BILLING_ENABLED=false` and no LLM credentials. Verify
+  sign-in, workspace isolation and standard planning. See the
+  [billing setup](adr/0004-workspace-services.md) before enabling checkout.
+- Use a separate development Clerk instance with test payments for staging.
+  Set `CLERK_BILLING_ENABLED=true`. Confirm the selected buyer types,
+  merchant eligibility, pricing, cancellation and support terms before launch.
+  Keep plans unpublished in production until checks pass.
+- Configure an OpenAI project with restricted access and spending alerts.
+  Store `LLM_API_KEY` and `LLM_MODEL` on the API only. From `apps/api`,
+  `go test -tags providercheck -run '^TestOpenAIPreflight$' -count=1 ./internal/httpapi`
+  makes **one billable request** with synthetic findings. Run deliberately
+  before enabling checkout and after model or key changes. Normal CI skips it.
+- Verify a free session gets 403 for AI planning. Test purchase as a user
+  and as an organization admin. Verify the paid schedule source is `ai`,
+  switch to an unpaid workspace and confirm denial, then check downgrade after
+  the paid period ends. A signed session may retain access until token expiry.
+- Each workspace gets ten provider attempts per UTC clock hour across replicas.
+  Failures consume attempts. Calls have a 12-second deadline and a 2,048-token
+  completion cap. Standard plans remain available without OpenAI. Watch total
+  project spend independently of workspace limits.
 
-## Web on Vercel
-1. Create account at vercel.com with GitHub.
-2. Import this repo; set Root Directory to `apps/web`.
-3. Env: `NEXT_PUBLIC_API_BASE_URL` = API URL from above.
-4. Deploy; then set the API's `ALLOWED_ORIGINS` to the Vercel URL and
-   redeploy the API.
+## Incident response
 
-## Verify (the moment of truth)
-```bash
-curl -X POST https://<api>/v1/scans -H 'content-type: application/json' \
-  -d '{"host":"cloudflare.com"}'
-curl https://<api>/v1/scans/<scan_id>   # expect quantum_safe_key_exchange: true
-```
-Then scan our own web domain — dogfooding is the first report.
+Unpublish plans to stop new sales. To suspend generation remove **both**
+LLM variables and restart, keeping billing enabled for subscription management.
+Check fallback logs and verify standard planning. Restore service only after
+preflight passes. Never switch a paid deployment to development mode.

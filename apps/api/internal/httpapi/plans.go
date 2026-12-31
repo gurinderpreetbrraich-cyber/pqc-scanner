@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"log/slog"
 	"net/http"
 	"slices"
 	"sort"
@@ -85,9 +86,23 @@ func (s *Server) plan(w http.ResponseWriter, r *http.Request) {
 		writeError(w, 400, "A completed report is required.")
 		return
 	}
-	if *req.AI && !s.allow("plan:"+Workspace(ctx)) {
-		writeError(w, 429, "Planning limit reached. Use the standard plan.")
-		return
+	if *req.AI && s.Planner != nil && rec.Report.Comparable() && slices.ContainsFunc(rec.Report.Findings, func(f scan.Finding) bool { return f.Action != "" }) {
+		var allowed bool
+		if quota, ok := s.Store.(interface {
+			ReservePlan(context.Context, string) (bool, error)
+		}); ok {
+			allowed, err = quota.ReservePlan(ctx, Workspace(ctx))
+			if err != nil {
+				writeError(w, 503, "Usage check unavailable. Use the standard plan.")
+				return
+			}
+		} else {
+			allowed = s.allow("plan:" + Workspace(ctx))
+		}
+		if !allowed {
+			writeError(w, 429, "Planning limit reached. Use the standard plan.")
+			return
+		}
 	}
 	writeJSON(w, 200, s.buildPlan(ctx, rec.Report, *req.AI))
 }
@@ -127,6 +142,14 @@ func (s *Server) buildPlan(ctx context.Context, rep *scan.Report, ai bool) migra
 				for i, a := range result {
 					steps[i] = step{a, rep.Findings[a.Finding-1].Action}
 				}
+			} else {
+				reason := "invalid_schedule"
+				if ctx.Err() != nil {
+					reason = "cancelled_or_timed_out"
+				} else if err != nil {
+					reason = "provider_error"
+				}
+				slog.WarnContext(ctx, "planner fallback", "reason", reason)
 			}
 		}
 	}
@@ -168,7 +191,7 @@ func plannerClient(client *http.Client, key, model string) Planner {
 			"steps": map[string]any{"type": "array", "items": map[string]any{"type": "object", "additionalProperties": false, "required": []string{"finding", "phase", "owner"}, "properties": map[string]any{
 				"finding": map[string]string{"type": "integer"}, "owner": map[string]any{"type": "string", "enum": owners}, "phase": map[string]any{"type": "string", "enum": phases},
 			}}}}}
-		body, err := json.Marshal(map[string]any{"model": model, "store": false, "messages": []map[string]string{
+		body, err := json.Marshal(map[string]any{"model": model, "store": false, "max_completion_tokens": 2048, "messages": []map[string]string{
 			{"role": "system", "content": "Order the supplied TLS migration tasks by urgency and dependencies. Assign an owner and a phase to each finding exactly once. Critical work must be Now. Prefer protocol prerequisites before dependent changes."},
 			{"role": "user", "content": string(input)}},
 			"response_format": map[string]any{"type": "json_schema", "json_schema": map[string]any{"name": "migration_schedule", "strict": true, "schema": schema}}})
@@ -195,7 +218,12 @@ func plannerClient(client *http.Client, key, model string) Planner {
 			} `json:"choices"`
 		}
 		invalid := errors.New("planner response unavailable")
-		if res.StatusCode != 200 || json.NewDecoder(io.LimitReader(res.Body, 65536)).Decode(&data) != nil || len(data.Choices) != 1 || data.Choices[0].Reason != "stop" {
+		if res.StatusCode != 200 {
+			slog.WarnContext(ctx, "planner upstream error", "status", res.StatusCode)
+			return nil, invalid
+		}
+		raw, err := io.ReadAll(io.LimitReader(res.Body, 65537))
+		if err != nil || len(raw) > 65536 || json.Unmarshal(raw, &data) != nil || len(data.Choices) != 1 || data.Choices[0].Reason != "stop" {
 			return nil, invalid
 		}
 		var result struct {

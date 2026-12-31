@@ -150,6 +150,7 @@ func New(store Store, scanner Scanner) *Server {
 func (s *Server) Handler() http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /healthz", s.healthz)
+	mux.HandleFunc("GET /readyz", s.ready)
 	mux.HandleFunc("POST /v1/scans", s.createScan)
 	mux.HandleFunc("GET /v1/scans/{scanId}", s.getScan)
 	mux.HandleFunc("GET /v1/domains/{host}/scans", s.listDomainScans)
@@ -481,4 +482,17 @@ func (s *Server) sendMail(to, subject, body string) {
 	if err := s.Mailer(to, subject, body); err != nil {
 		s.logger.Error("alert mail submission failed")
 	}
+}
+
+func (s *Server) ready(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Cache-Control", "no-store")
+	if db, ok := s.Store.(interface{ Ping(context.Context) error }); ok {
+		ctx, cancel := context.WithTimeout(r.Context(), 2*time.Second)
+		defer cancel()
+		if db.Ping(ctx) != nil {
+			w.WriteHeader(http.StatusServiceUnavailable)
+			return
+		}
+	}
+	w.WriteHeader(http.StatusNoContent)
 }

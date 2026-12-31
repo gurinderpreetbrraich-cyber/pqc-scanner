@@ -23,6 +23,10 @@ import (
 func main() {
 	logger := slog.New(slog.NewJSONHandler(os.Stdout, nil))
 	slog.SetDefault(logger)
+	if err := validateConfig(os.Getenv); err != nil {
+		logger.Error("invalid configuration", "reason", err)
+		os.Exit(1)
+	}
 
 	port := envOr("PORT", "8080")
 	var accounts httpapi.Accounts
@@ -34,7 +38,7 @@ func main() {
 		pg, err := store.New(ctx, dbURL)
 		cancel()
 		if err != nil {
-			logger.Error("postgres unavailable", "err", err)
+			logger.Error("postgres unavailable")
 			os.Exit(1)
 		}
 		defer pg.Close()

@@ -18,6 +18,10 @@ import (
 const schema = `
 -- Serialize schema bootstrap across API replicas and concurrent test packages.
 SELECT pg_advisory_xact_lock(75120340);
+CREATE TABLE IF NOT EXISTS ai_usage (
+ workspace TEXT PRIMARY KEY CHECK (btrim(workspace) <> ''),
+ window_start TIMESTAMPTZ NOT NULL, attempts INTEGER NOT NULL
+);
 CREATE TABLE IF NOT EXISTS member_preferences (
  workspace TEXT NOT NULL CHECK(workspace <> ''),
  actor TEXT NOT NULL CHECK(actor <> ''),
@@ -248,4 +252,20 @@ func (p *Postgres) DueWatches(ctx context.Context, before time.Time, limit int) 
 func (p *Postgres) MarkWatchScanned(ctx context.Context, id string, at time.Time) error {
 	_, err := p.pool.Exec(ctx, `UPDATE watches SET last_scan_at=$2 WHERE id=$1`, id, at)
 	return err
+}
+
+func (p *Postgres) Ping(ctx context.Context) error { return p.pool.Ping(ctx) }
+
+// ReservePlan charges attempts before dispatch, including upstream failures.
+// A single row per workspace bounds storage and serializes concurrent replicas.
+func (p *Postgres) ReservePlan(ctx context.Context, workspace string) (bool, error) {
+	tag, err := p.pool.Exec(ctx, `
+ INSERT INTO ai_usage AS usage (workspace,window_start,attempts)
+ VALUES ($1,date_trunc('hour',now(),'UTC'),1)
+ ON CONFLICT (workspace) DO UPDATE SET
+ window_start=EXCLUDED.window_start,
+ attempts=CASE WHEN usage.window_start < EXCLUDED.window_start THEN 1 ELSE usage.attempts+1 END
+ WHERE usage.window_start < EXCLUDED.window_start
+ OR (usage.window_start = EXCLUDED.window_start AND usage.attempts < 10)`, workspace)
+	return tag.RowsAffected() == 1, err
 }

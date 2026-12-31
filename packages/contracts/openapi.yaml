@@ -6,6 +6,13 @@ info:
     Contract-first API. Change this file first, regenerate the TypeScript
     client, then implement in Go. Evidence-first findings; unknowns explicit.
 paths:
+  /readyz:
+    get:
+      operationId: readiness
+      summary: Check local service and configured database connectivity
+      responses:
+        "204": { description: Ready }
+        "503": { description: Database unavailable }
   /v1/scans:
     post:
       summary: Start a scan for a public host
