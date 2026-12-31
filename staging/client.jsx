@@ -8,8 +8,8 @@ function Billing({getToken,orgId,ready}) {
   const returning=new URLSearchParams(location.search).get("billing")==="return";
   const [result,setResult]=useState(null);
   const pending=result?.attempt!==attempt;
-  const state=result?.data;
-  const failed=result?.error;
+  const state=pending ? null : result?.data;
+  const failed=!pending && result?.error;
   const check=()=>refresh(n=>n+1);
   useEffect(()=>{
     const ctrl=new AbortController();
@@ -49,8 +49,17 @@ function Billing({getToken,orgId,ready}) {
     <section aria-live="polite">
       {failed?<p role="alert">{failed}</p>:!state?<p>Verifying session…</p>:<>
         <strong>Verified · {state.buyer==="user"?"Personal":"Organization"} · {state.plan}</strong>
-        <p>{state.included?"AI planning is included in this test plan.":retrying?"Waiting for Clerk. Checking again shortly…":returning?"Access is still pending. Check Manage test subscription before trying another purchase.":"AI planning is not included."}</p>
-        {!state.admin && <p>Only organization admins can test checkout.</p>}
+        <dl className="access">
+          <div><dt>Your role</dt><dd>{state.role}</dd></div>
+          <div><dt>AI in this plan</dt><dd>{state.included ? "Included" : "Not included"}</dd></div>
+          <div><dt>Generate AI plans</dt><dd>{state.canGenerate ? "Allowed" : state.included ? "Role restricted" : "Unavailable"}</dd></div>
+          <div><dt>Manage billing</dt><dd>{state.admin ? "Allowed" : "Admin only"}</dd></div>
+        </dl>
+        {state.included && !state.canGenerate &&
+          <p>Team includes AI planning. Only organization admins and analysts can generate plans.</p>}
+        {!state.included && returning && <p>{retrying ? "Waiting for Clerk. Checking again shortly…" :
+          "Access is still pending. Check the subscription before trying another purchase."}</p>}
+        <small>This page checks permissions only. It does not generate plans or send data to OpenAI.</small>
       </>}
       <p role="status">{pending?"Checking the latest plan with Clerk…":state?
         "Last verified at "+result.time+" · Check "+(attempt+1):"Plan unavailable"}</p>

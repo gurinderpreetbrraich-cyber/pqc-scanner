@@ -23,8 +23,17 @@ export function verifier(key, origin, keys) {
     const scope = org ? "o" : "u";
     const values = raw => (raw ?? "").split(",").map(v=>v.trim().split(":"))
       .filter(([s,v,...extra])=>[scope,"ou","uo"].includes(s) && v && !extra.length).map(([,v])=>v);
-    return {buyer:org?"organization":"user", admin:!org || role==="admin",
-      plan:values(p.pla).at(-1) ?? "free", included:values(p.fea).includes("ai_planning")};
+    if (org && !["admin","analyst","member","viewer"].includes(role)) throw Error("Unsupported role");
+    const included = values(p.fea).includes("ai_planning");
+    const admin = !org || role === "admin";
+    return {
+      buyer: org ? "organization" : "user",
+      role: org ? role : "owner",
+      admin,
+      plan: values(p.pla).at(-1) ?? "free",
+      included,
+      canGenerate: included && (admin || role === "analyst")
+    };
   };
 }
 
