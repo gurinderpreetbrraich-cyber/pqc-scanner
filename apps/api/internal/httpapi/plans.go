@@ -92,32 +92,63 @@ func (s *Server) plan(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, 200, s.buildPlan(ctx, rec.Report, *req.AI))
 }
 
+// Keep the original finding numbers even when a prerequisite moves earlier.
+func templateSteps(rep *scan.Report, tasks []task) []step {
+	needsHybrid := slices.ContainsFunc(tasks, func(t task) bool {
+		return t.Category == "hybrid not observed"
+	})
+	steps := make([]step, 0, len(tasks)+1)
+	for _, t := range tasks {
+		f := rep.Findings[t.Finding-1]
+		a := assignment{t.Finding, "Next", "Platform"}
+		switch t.Category {
+		case "certificate lifecycle":
+			a.Owner = "PKI"
+		case "cipher policy", "review":
+			a.Owner = "Security"
+		}
+		switch {
+		case t.Severity == "critical", t.Severity == "warning":
+			a.Phase = "Now"
+		case needsHybrid && f.Title == "TLS 1.3 not negotiated":
+			a.Phase = "Now"
+		case t.Severity == "info", t.Severity == "good":
+			a.Phase = "Later"
+		}
+		steps = append(steps, step{a, f.Action})
+	}
+	// The final stable phase sort preserves this ordering within each phase.
+	priority := func(s step) int {
+		f := rep.Findings[s.Finding-1]
+		switch {
+		case f.Severity == "critical":
+			return 0
+		case needsHybrid && f.Title == "TLS 1.3 not negotiated":
+			return 1
+		default:
+			return 2
+		}
+	}
+	sort.SliceStable(steps, func(i, j int) bool { return priority(steps[i]) < priority(steps[j]) })
+	return steps
+}
+
 func (s *Server) buildPlan(ctx context.Context, rep *scan.Report, ai bool) migration {
 	if !rep.Comparable() {
 		return migration{"inconclusive", []step{{assignment{0, "Now", "Platform"}, "Check connectivity and certificate validity, then repeat the measurement before planning changes."}}}
 	}
 	tasks := []task{}
-	steps := []step{}
 	for i, f := range rep.Findings {
-		if f.Action == "" {
-			continue
+		if strings.TrimSpace(f.Action) != "" {
+			tasks = append(tasks, task{i + 1, category(f.Title), f.Severity})
 		}
-		t := task{i + 1, category(f.Title), f.Severity}
-		tasks = append(tasks, t)
-		a := assignment{i + 1, "Next", "Platform"}
-		if t.Category == "certificate lifecycle" {
-			a.Owner = "PKI"
-		}
-		switch f.Severity {
-		case "critical", "warning":
-			a.Phase = "Now"
-		case "info", "good":
-			a.Phase = "Later"
-		}
-		steps = append(steps, step{a, f.Action})
 	}
+	if len(tasks) == 0 {
+		return migration{"template", []step{{assignment{0, "Verify", "Security"}, "No changes are listed in this report. Review the measurement scope and record any untested endpoints."}}}
+	}
+	steps := templateSteps(rep, tasks)
 	source := "template"
-	if ai && len(tasks) > 0 {
+	if ai {
 		source = "fallback"
 		if s.Planner != nil {
 			ctx, cancel := context.WithTimeout(ctx, 12*time.Second)
@@ -133,7 +164,7 @@ func (s *Server) buildPlan(ctx context.Context, rep *scan.Report, ai bool) migra
 	sort.SliceStable(steps, func(i, j int) bool {
 		return slices.Index(phases, steps[i].Phase) < slices.Index(phases, steps[j].Phase)
 	})
-	steps = append(steps, step{assignment{0, "Verify", "Security"}, "Re-scan after changes, compare the evidence and document remaining scope gaps."})
+	steps = append(steps, step{assignment{0, "Verify", "Security"}, "Repeat the scan on the same endpoint. Compare each finding with the original evidence and record unresolved items and untested connections."})
 	return migration{source, steps}
 }
 
