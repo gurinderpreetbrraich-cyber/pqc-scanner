@@ -11,10 +11,11 @@ const secondary = "border border-rule px-4 py-2 text-sm font-medium hover:border
 type Plan = components["schemas"]["MigrationPlan"];
 type Props = {
   report: ScanReport; id: string; getToken: Token; orgId?: string; canScan: boolean;
+  admin: boolean;
   settings?: components["schemas"]["WorkspaceSettings"];
 };
 
-function Planning({ report, id, getToken, orgId, settings }: Props) {
+function Planning({ admin, report, id, getToken, orgId, settings }: Props) {
   const [plan, setPlan] = useState<Plan>();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -40,7 +41,9 @@ function Planning({ report, id, getToken, orgId, settings }: Props) {
       {!report.inconclusive && settings && (
         <p className="mt-2 text-xs leading-relaxed text-foreground/70">
           {!settings.ai_enabled ? "AI scheduling is unavailable on this deployment." :
-            !settings.ai_entitled ? "AI scheduling requires a plan with AI planning. Ask your workspace admin about Billing." :
+            !settings.ai_entitled ? (admin && settings.billing ?
+              <button className="font-medium text-signal underline" onClick={() => window.location.assign("/dashboard?billing=plans")}>Review workspace plans for AI scheduling</button> :
+              "Ask your workspace admin about AI planning.") :
               "AI scheduling sends finding numbers, categories and severities to OpenAI. Report text and domain names stay out of the request."}
         </p>
       )}

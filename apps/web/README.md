@@ -17,3 +17,20 @@ Regenerate after contract changes:
 npm run gen:api
 ```
 `NEXT_PUBLIC_API_BASE_URL` points at the Go API (default http://localhost:8080).
+
+## Clerk checkout rollout
+
+Build with `NEXT_PUBLIC_CLERK_CHECKOUT=user` for personal plans,
+`organization` for team plans or `both` after testing both buyer journeys.
+Leaving it unset hides the dashboard pricing table. Rebuild to change it.
+This controls presentation only. Unpublish plans in Clerk to stop purchases
+through other surfaces. Configure matching billing permissions in Clerk and
+keep the API entitlement check enabled.
+
+On staging use Clerk test payments. Verify free, paid and expired access
+with separate user and team accounts. After purchase the dashboard opens
+Billing and requests fresh signed claims. If access is pending, check
+Manage subscription and refresh the plan. Test the same return URL in an
+unpaid workspace and verify it grants no access. Check that analysts can
+generate eligible schedules but cannot see checkout, and that viewers cannot
+generate schedules. Verify management still opens with AI offline.

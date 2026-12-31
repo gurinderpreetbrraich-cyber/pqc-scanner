@@ -2,7 +2,7 @@ import type { components } from "./api-types";
 import type { DomainHistory } from "./api";
 
 export type Entry = DomainHistory["scans"][number] & { host: string };
-export type Token = () => Promise<string | null>;
+export type Token = (options?: { skipCache: boolean }) => Promise<string | null>;
 
 export async function workspaceRequest<T>(
   getToken: Token,
@@ -13,7 +13,9 @@ export async function workspaceRequest<T>(
     payload?: components["schemas"]["Preferences"] | components["schemas"]["PlanRequest"];
   } = {},
 ): Promise<T> {
-  const token = await getToken();
+  const fresh = options.resource === "settings" || (options.payload && "ai" in options.payload && options.payload.ai);
+  const token = fresh ? await getToken({ skipCache: true }) : await getToken();
+  options.signal?.throwIfAborted();
   if (!token) throw new Error("Sign in again to continue.");
   const base = process.env.NEXT_PUBLIC_API_BASE_URL ?? "http://localhost:8080";
   const resource = options.resource ?? (options.monitor ? "monitors" : "scans");
@@ -30,6 +32,7 @@ export async function workspaceRequest<T>(
     signal: options.signal,
   });
   if (response.status === 401) throw new Error("Your session expired. Sign in again.");
+  if (response.status === 503 && path.endsWith("/plan")) throw new Error("Planning unavailable. Try the standard plan or retry later.");
   if (response.status === 503) throw new Error("Private scans are unavailable. Please try again later.");
   if (!response.ok) {
     const body = await response.json().catch(() => null);
@@ -52,4 +55,17 @@ export function overview(scans: Entry[]) {
     comparable: comparable.length,
     retry: latest.filter((row) => row.status === "failed" || row.inconclusive).length,
   };
+}
+
+export function checkoutState(
+  data: components["schemas"]["WorkspaceSettings"],
+  audience: string | undefined,
+  organization: boolean,
+  returning: boolean,
+) {
+  if (!data.billing || !data.ai_enabled) return "offline";
+  if (data.ai_entitled) return "included";
+  if (returning) return "pending";
+  return audience === "both" || audience === (organization ? "organization" : "user")
+    ? "available" : "paused";
 }
