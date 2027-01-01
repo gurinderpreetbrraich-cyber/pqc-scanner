@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import { PricingTable, useClerk } from "@clerk/react";
 import type { components } from "@/lib/api-types";
-import { workspaceRequest, type Token } from "@/lib/workspace";
+import { checkoutState, workspaceRequest, type Token } from "@/lib/workspace";
 
 type Settings = components["schemas"]["WorkspaceSettings"];
 type Preferences = Settings["preferences"];
@@ -17,18 +17,28 @@ export function useSettings(getToken: Token, orgId?: string) {
   const [error, setError] = useState("");
   const [version, refresh] = useState(0);
   const [busy, setBusy] = useState(false);
+  const [loaded, setLoaded] = useState(-1);
+  const checking = loaded !== version;
+  const billing = data?.billing;
+  useEffect(() => {
+    if (!billing || busy || checking) return;
+    const onFocus = () => refresh((v) => v + 1);
+    window.addEventListener("focus", onFocus);
+    return () => window.removeEventListener("focus", onFocus);
+  }, [billing, busy, checking]);
 
   useEffect(() => {
     const controller = new AbortController();
     const { signal } = controller;
     workspaceRequest<Settings>(getToken, "", { orgId, resource: "settings", signal })
       .then((value) => { if (!signal.aborted) { setData(value); setError(""); } })
-      .catch(() => { if (!signal.aborted) setError("Could not load settings."); });
+      .catch(() => { if (!signal.aborted) setError("Could not verify workspace settings. Please retry."); })
+      .finally(() => { if (!signal.aborted) setLoaded(version); });
     return () => controller.abort();
   }, [getToken, orgId, version]);
 
   async function save(change: Partial<Preferences>) {
-    if (!data || busy) return;
+    if (!data || busy || checking) return;
     setBusy(true);
     setData({ ...data, preferences: { ...data.preferences, ...change } });
     try {
@@ -41,7 +51,7 @@ export function useSettings(getToken: Token, orgId?: string) {
       setError("Could not save your preferences. Please retry.");
     } finally { setBusy(false); }
   }
-  return { data, error, busy, save, reload: () => refresh((v) => v + 1) };
+  return { data, error, checking, busy: busy || checking, save, reload: () => refresh((v) => v + 1) };
 }
 
 function Audit({ getToken, orgId }: Connection) {
@@ -75,18 +85,33 @@ function Audit({ getToken, orgId }: Connection) {
   );
 }
 
-function Billing({ data, orgId, reload }: { data: Settings; orgId?: string; reload: () => void }) {
+function Billing({ data, orgId, reload, returning, checking, failed }: {
+  data: Settings; orgId?: string; reload: () => void;
+  returning: boolean; checking: boolean; failed: boolean;
+}) {
   const clerk = useClerk();
+  const state = checkoutState(data, process.env.NEXT_PUBLIC_CLERK_CHECKOUT, !!orgId, returning);
+  const messages = {
+    included: "AI scheduling is included in this workspace.",
+    pending: "Access hasn’t updated yet. Check your subscription and refresh before attempting another purchase.",
+    offline: "AI scheduling is offline. Standard planning remains available.",
+    paused: "New subscriptions are paused for this workspace. Standard planning remains available.",
+    available: "Standard planning is included. Choose a plan with AI planning to add scheduling and owner suggestions.",
+  };
   return (
-    <div className="space-y-4">
+    <section aria-label="Subscription" className="space-y-4">
       <h3 className="font-semibold">{orgId ? "Organization" : "Personal"} plan · {data.plan}</h3>
-      <p className="text-sm">{data.ai_entitled ? "AI planning included." : "Standard planning included. Choose a plan with AI planning for assisted scheduling."}</p>
+      <p className="text-sm" role="status">
+        {checking ? "Checking plan access…" : failed ? "Plan details may be out of date." : messages[state]}
+      </p>
       <div className="flex flex-wrap gap-3">
         <button className={button} onClick={() => orgId ? clerk.openOrganizationProfile() : clerk.openUserProfile()}>Manage subscription</button>
-        <button className={link} onClick={reload}>Refresh plan</button>
+        <button className={link} disabled={checking} onClick={reload}>Refresh plan</button>
       </div>
-      {data.ai_enabled ? <PricingTable for={orgId ? "organization" : "user"} /> : <p>New subscriptions are unavailable while AI planning is offline.</p>}
-    </div>
+      {state === "available" && !failed && (
+        <PricingTable for={orgId ? "organization" : "user"} newSubscriptionRedirectUrl="/dashboard?billing=return" />
+      )}
+    </section>
   );
 }
 
@@ -94,8 +119,11 @@ export function SettingsPanel({ settings, getToken, orgId, admin, canScan, hasRe
   settings: ReturnType<typeof useSettings>; admin: boolean; canScan: boolean; hasReport: boolean;
 }) {
   const { data, save, busy, error, reload } = settings;
-  const [panel, setPanel] = useState("");
-  if (!data) return error ? <p role="alert">{error} <button className={link} onClick={reload}>Retry</button></p> : null;
+  const [intent] = useState(() => typeof window === "undefined" ? null :
+    new URLSearchParams(window.location.search).get("billing"));
+  const returning = intent === "return";
+  const [panel, setPanel] = useState((returning || intent === "plans") && admin ? "Billing" : "");
+  if (!data) return settings.checking ? <p role="status">Loading workspace settings…</p> : error ? <p role="alert">{error} <button className={link} onClick={reload}>Retry</button></p> : null;
   const prefs = data.preferences;
   const tabs = ["Settings", ...(admin ? ["Audit log", ...(data.billing ? ["Billing"] : [])] : [])];
   return (
@@ -108,10 +136,10 @@ export function SettingsPanel({ settings, getToken, orgId, admin, canScan, hasRe
         ))}
       </div>
       {error && <p role="alert" className="mt-3 text-sm">{error}</p>}
-      {panel && (
+      {tabs.includes(panel) && (
         <div className="mt-4 border border-rule p-5">
           {panel === "Audit log" && admin && <Audit getToken={getToken} orgId={orgId} />}
-          {panel === "Billing" && admin && data.billing && <Billing data={data} orgId={orgId} reload={reload} />}
+          {panel === "Billing" && admin && data.billing && <Billing returning={returning} checking={settings.checking} failed={!!error} data={data} orgId={orgId} reload={reload} />}
           {panel === "Settings" && (
             <div className="space-y-3 text-sm">
               <h3 className="text-base font-semibold">My notifications</h3>

@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { overview, workspaceRequest } from "../src/lib/workspace.ts";
+import { checkoutState, overview, workspaceRequest } from "../src/lib/workspace.ts";
 
 test("the latest scan of each host determines its status", () => {
   const full = { host: "a.example", status: "complete", score: 90, quantum_safe_key_exchange: true };
@@ -66,4 +66,41 @@ test("planning and preferences send only requested fields to workspace routes", 
     ["POST","/v1/workspace/scans/id/plan",'{"ai":true}'],
     ["GET","/v1/workspace/audit",undefined],
   ]);
+});
+
+test("settings and paid generation bypass cached Clerk claims", async (t) => {
+  const tokens = [];
+  const getToken = async (options) => { tokens.push(options); return "fresh"; };
+  t.mock.method(globalThis, "fetch", async (_, options) => {
+    assert.equal(options.headers.Authorization, "Bearer fresh");
+    assert.equal(options.headers["X-Workspace"], "org_paid");
+    return Response.json({});
+  });
+  const orgId = "org_paid";
+  await workspaceRequest(getToken, "", { resource: "settings", orgId });
+  for (const ai of [true, false]) await workspaceRequest(getToken, "/id/plan", { payload: { ai }, orgId });
+  assert.deepEqual(tokens, [{skipCache: true}, {skipCache: true}, undefined]);
+});
+
+test("abandoned refresh cannot send a token after switching workspaces", async (t) => {
+  const controller = new AbortController();
+  t.mock.method(globalThis, "fetch", () => assert.fail("stale request"));
+  await assert.rejects(workspaceRequest(async () => {
+    controller.abort();
+    return "another-session";
+  }, "", { resource: "settings", signal: controller.signal }), {name: "AbortError"});
+});
+
+test("checkout requires matching audience and server availability, return links never grant access", () => {
+  const free = { billing: true, ai_enabled: true, ai_entitled: false };
+  for (const org of [true, false]) {
+    assert.equal(checkoutState(free, undefined, org, false), "paused");
+    assert.equal(checkoutState(free, "both", org, false), "available");
+    assert.equal(checkoutState(free, "user", org, false), org ? "paused" : "available");
+    assert.equal(checkoutState(free, "organization", org, false), org ? "available" : "paused");
+    assert.equal(checkoutState(free, "both", org, true), "pending");
+    assert.equal(checkoutState({...free, ai_entitled: true}, "both", org, true), "included");
+    assert.equal(checkoutState({...free, ai_enabled: false}, "both", org, false), "offline");
+    assert.equal(checkoutState({...free, billing: false}, "both", org, false), "offline");
+  }
 });

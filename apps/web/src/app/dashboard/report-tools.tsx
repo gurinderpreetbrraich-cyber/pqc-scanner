@@ -12,10 +12,11 @@ const secondary = "border border-rule px-4 py-2 text-sm font-medium hover:border
 type Plan = components["schemas"]["MigrationPlan"];
 type Props = {
   report: ScanReport; id: string; getToken: Token; orgId?: string; canScan: boolean;
+  admin: boolean;
   settings?: components["schemas"]["WorkspaceSettings"];
 };
 
-function Planning({ report, id, getToken, orgId, settings }: Props) {
+function Planning({ admin, report, id, getToken, orgId, settings }: Props) {
   const [plan, setPlan] = useState<Plan>();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -51,11 +52,15 @@ function Planning({ report, id, getToken, orgId, settings }: Props) {
           <button className={primary} disabled={busy} onClick={() => generate(true)}>Schedule with AI</button>}
       </div>
       {!report.inconclusive && settings && (
-        <p className="mt-2 text-xs leading-relaxed text-foreground/70">
+        <div className="mt-2 text-xs leading-relaxed text-foreground/70">
           {!settings.ai_enabled ? "AI scheduling is unavailable on this deployment." :
-            !settings.ai_entitled ? "AI scheduling requires a plan with AI planning. Ask your workspace admin about Billing." :
+            !settings.ai_entitled ? (admin && settings.billing ?
+              <form action="/dashboard" method="get">
+                <button name="billing" value="plans" className="font-medium text-signal underline">Review workspace plans for AI scheduling</button>
+              </form> :
+              "Ask your workspace admin about AI planning.") :
               "AI scheduling sends finding numbers, categories and severities to OpenAI. Report text and domain names stay out of the request."}
-        </p>
+        </div>
       )}
       {busy && <p role="status">Preparing plan…</p>}
       {error && <p role="alert" className="mt-3 text-sm">{error}</p>}

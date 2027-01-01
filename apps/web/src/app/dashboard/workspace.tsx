@@ -98,7 +98,7 @@ export function Workspace({ getToken, account, orgId, role }: {
       ) : !rows ? (
         <p role="status">Loading private scans…</p>
       ) : selected ? (
-        <PrivateReport canScan={canScan} settings={settings.data} orgId={orgId} key={selected} id={selected} getToken={getToken} back={() => select(null)} />
+        <PrivateReport admin={admin} canScan={canScan} settings={settings.data} orgId={orgId} key={selected} id={selected} getToken={getToken} back={() => select(null)} />
       ) : (
         <>
           <SettingsPanel settings={settings} admin={admin} canScan={canScan} getToken={getToken} orgId={orgId}
@@ -174,7 +174,7 @@ export function Workspace({ getToken, account, orgId, role }: {
   );
 }
 
-function PrivateReport({ id, getToken, back, orgId, canScan, settings }: { canScan: boolean; settings: ReturnType<typeof useSettings>["data"]; orgId?: string; id: string; getToken: Token; back: () => void }) {
+function PrivateReport({ admin, id, getToken, back, orgId, canScan, settings }: { admin: boolean; canScan: boolean; settings: ReturnType<typeof useSettings>["data"]; orgId?: string; id: string; getToken: Token; back: () => void }) {
   const [report, setReport] = useState<ScanReport | null>(null);
   const [error, setError] = useState("");
   useEffect(() => {
@@ -194,7 +194,7 @@ function PrivateReport({ id, getToken, back, orgId, canScan, settings }: { canSc
         <button className={action} onClick={back}>← Recent scans</button>
         {report && <button className={action} onClick={() => window.print()}>Print</button>}
       </div>
-      {report && <ReportTools report={report} id={id} getToken={getToken} orgId={orgId} canScan={canScan} settings={settings} />}
+      {report && <ReportTools admin={admin} report={report} id={id} getToken={getToken} orgId={orgId} canScan={canScan} settings={settings} />}
       {report && <ExportReport report={report} />}
       {error ? <p role="alert">{error}</p> : report ? <Report report={report} /> : <p role="status">Loading report…</p>}
     </div>
