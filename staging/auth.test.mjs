@@ -40,3 +40,51 @@ test("missing settings and disabled organizations cannot open checkout",async()=
   plan.has_paid_plans=false;
   assert.equal(readiness(env).user,false);
 });
+
+// Each refresh uses the same subject and session, with fresh signed claims.
+// These are entitlement snapshots, independent of the payment provider's timing.
+async function checkWorkspaces({personal, organization, features, userAI, orgAI}) {
+  const claims = {pla: "u:" + personal + ",o:" + organization, fea: features};
+  const userToken = await sign(claims);
+  const orgToken = await sign({...claims, o: {id: "org_a", rol: "admin"}});
+  assert.deepEqual(await verify(orgToken, "org_a"), {
+    buyer: "organization", admin: true, plan: organization, included: orgAI
+  });
+  assert.deepEqual(await verify(userToken, ""), {
+    buyer: "user", admin: true, plan: personal, included: userAI
+  });
+}
+
+const free = {
+  personal: "free_user", organization: "free_org", features: undefined, userAI: false, orgAI: false
+};
+const both = {
+  personal: "pro", organization: "team", features: "ou:ai_planning", userAI: true, orgAI: true
+};
+
+test("Team access ends without removing personal Pro, then Team returns", async () => {
+  await checkWorkspaces(both);
+  await checkWorkspaces({...both, organization: "free_org", features: "u:ai_planning", orgAI: false});
+  await checkWorkspaces({...both, features: "uo:ai_planning"});
+});
+
+test("Pro access ends without removing Team, then both return to free", async () => {
+  await checkWorkspaces({...both, features: "u:ai_planning,o:ai_planning"});
+  await checkWorkspaces({...both, personal: "free_user", features: "o:ai_planning", userAI: false});
+  await checkWorkspaces(free);
+});
+
+test("an incomplete upgrade or a paid label alone cannot grant AI", async () => {
+  await checkWorkspaces(free);
+  await checkWorkspaces({...both, features: "u:reports,o:reports", userAI: false, orgAI: false});
+  await checkWorkspaces(both);
+  await checkWorkspaces({...both, features: undefined, userAI: false, orgAI: false});
+});
+
+test("a previous workspace's session cannot verify a different workspace", async () => {
+  const token = await sign({o: {id: "org_a", rol: "admin"}, fea: "ou:ai_planning"});
+  await assert.rejects(verify(token, "org_b"), /Scope changed/);
+  await assert.rejects(verify(token, ""), /Scope changed/);
+  const pending = await sign({sts: "pending", pla: "u:pro", fea: "u:ai_planning"});
+  await assert.rejects(verify(pending, ""), /Session rejected/);
+});
