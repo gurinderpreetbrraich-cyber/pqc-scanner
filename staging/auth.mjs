@@ -15,7 +15,7 @@ export function verifier(key, origin, keys) {
     const {payload:p} = await jwtVerify(token, jwks, {
       algorithms:["RS256"], issuer, requiredClaims:["exp","iat","nbf","sub","sid","azp"]
     });
-    if (p.azp !== origin || !p.sid || !p.sub || (p.sts && p.sts !== "active")) throw Error("Session rejected");
+    if (p.azp !== origin || !p.sid || typeof p.sub !== "string" || !p.sub || (p.sts && p.sts !== "active")) throw Error("Session rejected");
     if (p.o && (!p.o.id || p.org_id || p.org_role)) throw Error("Ambiguous scope");
     const org = p.o?.id ?? p.org_id ?? "";
     const role = (p.o?.rol ?? p.org_role ?? "").replace(/^org:/,"");
@@ -26,7 +26,7 @@ export function verifier(key, origin, keys) {
     if (org && !["admin","analyst","member","viewer"].includes(role)) throw Error("Unsupported role");
     const included = values(p.fea).includes("ai_planning");
     const admin = !org || role === "admin";
-    return {
+    const session = {
       buyer: org ? "organization" : "user",
       role: org ? role : "owner",
       admin,
@@ -34,6 +34,7 @@ export function verifier(key, origin, keys) {
       included,
       canGenerate: included && (admin || role === "analyst")
     };
+    return {scope:org ? "org:"+org : "user:"+p.sub, session};
   };
 }
 

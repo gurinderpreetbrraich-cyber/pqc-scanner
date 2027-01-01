@@ -2,8 +2,13 @@ import {createRoot} from "react-dom/client";
 import {useEffect,useState} from "react";
 import {ClerkProvider, SignIn, UserButton, OrganizationSwitcher, useAuth, useClerk, PricingTable} from "@clerk/react";
 
+import {Dashboard} from "./dashboard.jsx";
+
+const dashboard=location.pathname==="/dashboard" && new URLSearchParams(location.search).get("billing")!=="return";
+const destination=dashboard?"/dashboard":"/";
 function Billing({getToken,orgId,ready}) {
   const clerk=useClerk();
+  const [selected,select]=useState(null);
   const [attempt,refresh]=useState(0);
   const returning=new URLSearchParams(location.search).get("billing")==="return";
   const [result,setResult]=useState(null);
@@ -45,7 +50,12 @@ function Billing({getToken,orgId,ready}) {
   },[pending,retrying,attempt]);
   const manage=()=>orgId?clerk.openOrganizationProfile():clerk.openUserProfile();
   return <>
-    <nav>{ready.organizations && <OrganizationSwitcher hidePersonal={false} afterCreateOrganizationUrl="/" afterSelectOrganizationUrl="/" afterSelectPersonalUrl="/"/>}<UserButton/></nav>
+    <nav>{ready.organizations && <OrganizationSwitcher hidePersonal={false} afterCreateOrganizationUrl={destination} afterSelectOrganizationUrl={destination} afterSelectPersonalUrl={destination}/>}<UserButton/>
+      {dashboard && <button className="action" disabled={pending} onClick={check}>Refresh workspace</button>}
+    </nav>
+    {dashboard ? failed ? <p role="alert">{failed}</p> : state ?
+      <Dashboard session={state} getToken={getToken} orgId={orgId} selected={selected} select={select}/> :
+      <p role="status">Verifying session…</p> : <>
     <section aria-live="polite">
       {failed?<p role="alert">{failed}</p>:!state?<p>Verifying session…</p>:<>
         <strong>Verified · {state.buyer==="user"?"Personal":"Organization"} · {state.plan}</strong>
@@ -68,24 +78,32 @@ function Billing({getToken,orgId,ready}) {
     </section>
     {!failed && state?.admin && ready[state.buyer] && !state.included && !returning &&
       <PricingTable for={state.buyer} newSubscriptionRedirectUrl="/dashboard?billing=return"/>}
+    </>}
   </>;
 }
 function App({ready}){
   const {isLoaded,isSignedIn,sessionId,orgId,orgRole,getToken}=useAuth();
   if(!isLoaded) return <p>Loading development session…</p>;
-  if(!isSignedIn) return <div className="signin"><SignIn routing="hash" withSignUp fallbackRedirectUrl="/"/></div>;
+  if(!isSignedIn) return <div className="signin"><SignIn routing="hash" withSignUp fallbackRedirectUrl={destination}/></div>;
   return <Billing ready={ready} key={[sessionId,orgId,orgRole].join(":")} orgId={orgId} getToken={getToken}/>;
+}
+if (dashboard) {
+  document.querySelector("h1").textContent="Private workspace";
+  document.querySelector(".intro").textContent="Synthetic examples only. Reports are cleared within 24 hours or when staging restarts. No live scans or AI calls.";
+  const link=document.querySelector("header a");
+  link.href="/";
+  link.textContent="Test checkout";
 }
 const root=createRoot(document.getElementById("root"));
 fetch("/config").then(r=>r.json()).then(({key,ready})=>{
   if (!key.startsWith("pk_test_")) throw Error();
   root.render(<>
-    {(!ready.user || !ready.organization) && <section>
+    {!dashboard && (!ready.user || !ready.organization) && <section>
       <strong>Clerk Development setup</strong>
       {!ready.organizations && <p>Enable Organizations with personal accounts allowed.</p>}
       {!ready.user && <p>Personal checkout needs an enabled user plan with a test price.</p>}
       {!ready.organization && <p>Team checkout needs an enabled organization plan with a test price.</p>}
       <small>After setup, wait 30 seconds and reload. Sign-in can be tested separately.</small>
     </section>}
-    <ClerkProvider publishableKey={key} afterSignOutUrl="/"><App ready={ready}/></ClerkProvider></>);
+    <ClerkProvider publishableKey={key} afterSignOutUrl={destination}><App ready={ready}/></ClerkProvider></>);
 }).catch(()=>root.render(<p>Missing development configuration.</p>));

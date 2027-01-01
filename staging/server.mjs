@@ -2,8 +2,9 @@ import {createServer} from "node:http";
 import {readFileSync} from "node:fs";
 import {developmentIssuer,readiness,verifier} from "./auth.mjs";
 
+import {privateHandler} from "./private.mjs";
 const key = process.env.CLERK_DEVELOPMENT_KEY;
-const verify = verifier(key, process.env.RENDER_EXTERNAL_URL);
+const handlePrivate = privateHandler(verifier(key, process.env.RENDER_EXTERNAL_URL));
 // Read public development capabilities only. Never forward session headers.
 let cached, expires = 0;
 function capabilities(){
@@ -22,17 +23,14 @@ const send = (res, code, data, type="application/json") => {
   res.end(data);
 };
 createServer(async (req,res)=>{
-  if(req.method!=="GET") return send(res,405,"{}");
   const path=req.url.split("?")[0];
+  const privateRoute = path==="/workspace" || path.startsWith("/workspace/");
+  if(req.method!=="GET" && !(privateRoute && req.method==="POST")) return send(res,405,"{}");
   if(path==="/healthz") return send(res,200,'{"status":"ok","mode":"development"}');
   if(path==="/config") return send(res,200,JSON.stringify({key,ready:await capabilities()}));
   if(path==="/app.js") return send(res,200,script,"text/javascript");
   if(path==="/" || path==="/dashboard") return send(res,200,page,"text/html; charset=utf-8");
-  if(path!=="/session") return send(res,404,"{}");
-  try {
-    const token=/^Bearer (\S+)$/.exec(req.headers.authorization ?? "")?.[1];
-    if (!token) throw Error("Sign in");
-    const state=await verify(token,req.headers["x-workspace"] ?? "");
-    send(res,200,JSON.stringify(state));
-  } catch { send(res,401,'{"error":"Session not verified"}'); }
+  if(!privateRoute && path!=="/session") return send(res,404,"{}");
+  const [status,data] = await handlePrivate(req.method,path,req.headers);
+  send(res,status,JSON.stringify(data));
 }).listen(Number(process.env.PORT || 3000),"0.0.0.0");
