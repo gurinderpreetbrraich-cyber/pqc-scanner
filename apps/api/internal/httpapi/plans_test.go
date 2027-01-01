@@ -3,8 +3,10 @@ package httpapi
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"io"
 	"net/http"
+	"net/http/httptest"
 	"strings"
 	"testing"
 
@@ -68,5 +70,54 @@ func TestBillingScope(t *testing.T) {
 	c.Features = "o:ai_planning"
 	if !c.identity("team", "org_x", "admin").AI || c.identity("user", "", "owner").AI {
 		t.Fatal("organization entitlement mismatch")
+	}
+}
+
+type offlineStore struct{ *MemoryStore }
+
+func (offlineStore) Ping(ctx context.Context) error {
+	if _, ok := ctx.Deadline(); !ok {
+		panic("unbounded probe")
+	}
+	return errors.New("sensitive db error")
+}
+func TestDatabaseReadiness(t *testing.T) {
+	h := New(offlineStore{NewMemoryStore()}, nil).Handler()
+	for path, status := range map[string]int{"/readyz": 503, "/healthz": 200} {
+		w := httptest.NewRecorder()
+		h.ServeHTTP(w, httptest.NewRequest("GET", path, nil))
+		if w.Code != status || strings.Contains(w.Body.String(), "sensitive") {
+			t.Fatal(path, w)
+		}
+	}
+}
+
+func TestProviderLimits(t *testing.T) {
+	for _, code := range []int{401, 429, 500, 200} {
+		calls := 0
+		client := &http.Client{Transport: testTransport(func(r *http.Request) (*http.Response, error) {
+			calls++
+			var body map[string]any
+			if json.NewDecoder(r.Body).Decode(&body) != nil || body["store"] != false || body["max_completion_tokens"] != float64(2048) || r.Header.Get("Authorization") != "Bearer fixture" {
+				t.Error("unexpected provider request")
+			}
+			return &http.Response{StatusCode: code, Body: io.NopCloser(strings.NewReader(`{"choices":[{"finish_reason":"stop","message":{"content":"{}"}}]}` + strings.Repeat(" ", 65536)))}, nil
+		})}
+		if _, err := plannerClient(client, "fixture", "model")(t.Context(), []task{{1, "review", "info"}}); err == nil || calls != 1 {
+			t.Fatal("expected single failed attempt", code)
+		}
+	}
+}
+
+func TestSharedClerkClaims(t *testing.T) {
+	for _, scope := range []string{"ou", "uo", "other", "uu", ""} {
+		c := sessionClaims{Features: "u:other, " + scope + ":ai_planning", Plan: scope + ":plus"}
+		for _, org := range []string{"", "org_test"} {
+			id := c.identity("fixture", org, "admin")
+			want := scope == "ou" || scope == "uo"
+			if id.AI != want || (id.Plan == "plus") != want {
+				t.Errorf("bad access for %q in %q", scope, org)
+			}
+		}
 	}
 }

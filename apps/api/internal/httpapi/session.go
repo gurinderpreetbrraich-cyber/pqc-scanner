@@ -110,16 +110,27 @@ type identityKey struct{}
 func member(ctx context.Context) Identity { id, _ := ctx.Value(identityKey{}).(Identity); return id }
 
 func (c sessionClaims) identity(scope, org, role string) Identity {
-	prefix := "u:"
+	prefix := "u"
 	if org != "" {
-		prefix = "o:"
+		prefix = "o"
 	}
 	id := Identity{Actor: c.Subject, Scope: scope, Org: org, Role: role, Plan: "free"}
-	for _, entry := range strings.Split(c.Plan, ",") {
-		if slug, ok := strings.CutPrefix(entry, prefix); ok && slug != "" {
-			id.Plan = slug
+	for _, slug := range scopedClaims(c.Plan, prefix) {
+		id.Plan = slug
+	}
+	id.AI = slices.Contains(scopedClaims(c.Features, prefix), "ai_planning")
+	return id
+}
+
+// Match Clerk's splitByScope for both plans and features. Never infer
+// organization access from a personal entitlement or vice versa.
+func scopedClaims(raw, prefix string) []string {
+	var slugs []string
+	for _, entry := range strings.Split(raw, ",") {
+		scope, slug, ok := strings.Cut(strings.TrimSpace(entry), ":")
+		if ok && slug != "" && (scope == prefix || scope == "ou" || scope == "uo") {
+			slugs = append(slugs, slug)
 		}
 	}
-	id.AI = slices.Contains(strings.Split(c.Features, ","), prefix+"ai_planning")
-	return id
+	return slugs
 }

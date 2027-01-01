@@ -21,7 +21,7 @@ settings and payment handling in Clerk. This release sets no price.
   Use a fresh session token after plan changes. No client payment flag
   authorizes a paid request.
 - Set `LLM_API_KEY` and `LLM_MODEL` only on the API, using an OpenAI model
-  supporting strict JSON schema in Chat Completions. Until billing is enabled,
+  supporting strict JSON schema in Chat Completions. Only in explicit development mode with billing disabled,
   configuring these two variables permits AI planning for all scan operators.
   Without them, use template plans. Configure provider spending limits.
 - Require persistent PostgreSQL for production. The API bootstraps the

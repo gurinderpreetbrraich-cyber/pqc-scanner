@@ -76,3 +76,45 @@ func TestConfirmedWatchSurvivesDuplicate(t *testing.T) {
 		t.Fatalf("original token invalid %v %v", ok, err)
 	}
 }
+
+func TestConcurrentReservations(t *testing.T) {
+	url := os.Getenv("TEST_DATABASE_URL")
+	if url == "" {
+		t.Skip("TEST_DATABASE_URL not set")
+	}
+	ctx := t.Context()
+	pg, err := New(ctx, url)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer pg.Close()
+	defer pg.pool.Exec(context.Background(), "DELETE FROM ai_usage WHERE workspace IN ('test:budget','test:other')")
+	results := make(chan bool, 25)
+	for range 25 {
+		go func() {
+			ok, err := pg.ReservePlan(ctx, "test:budget")
+			if err != nil {
+				t.Error(err)
+			}
+			results <- ok
+		}()
+	}
+	count := 0
+	for range 25 {
+		if <-results {
+			count++
+		}
+	}
+	if count != 10 {
+		t.Fatalf("allowed %d attempts", count)
+	}
+	if ok, err := pg.ReservePlan(ctx, "test:other"); err != nil || !ok {
+		t.Fatal("unrelated tenant blocked", err)
+	}
+	if _, err := pg.pool.Exec(ctx, "UPDATE ai_usage SET window_start=now()-interval '2 hours' WHERE workspace='test:budget'"); err != nil {
+		t.Fatal(err)
+	}
+	if ok, err := pg.ReservePlan(ctx, "test:budget"); err != nil || !ok {
+		t.Fatal("window did not reset", err)
+	}
+}

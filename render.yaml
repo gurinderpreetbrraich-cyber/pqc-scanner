@@ -6,7 +6,7 @@ services:
     rootDir: apps/api
     dockerfilePath: ./Dockerfile
     plan: free
-    healthCheckPath: /healthz
+    healthCheckPath: /readyz
     envVars:
       - key: PORT
         value: "8080"
