@@ -43,8 +43,9 @@ export function ScanPageClient({ scanId }: { scanId: string }) {
   }, [scanId]);
 
   return (
-    <main className="mx-auto w-full max-w-3xl flex-1 px-6 py-12">
-      <div className="flex flex-wrap items-center justify-between gap-4 print:hidden">
+    <main className="desk frame max-w-4xl flex-1 py-10">
+      <h1 className="headline">Public scan report</h1>
+      <div className="actions flex flex-wrap items-center justify-between gap-4 print:hidden">
         <Link href="/" className="font-mono text-[11px] uppercase tracking-[0.12em] text-zinc-500 hover:text-signal">
           ← Run another scan
         </Link>
@@ -113,7 +114,7 @@ export function ScanPageClient({ scanId }: { scanId: string }) {
             {error}
           </p>
         ) : (
-          <p role="status" className="text-zinc-500">
+          <p role="status" className="surface p-8 text-zinc-300">
             Scanning… the free API may take up to a minute to wake.
           </p>
         )}

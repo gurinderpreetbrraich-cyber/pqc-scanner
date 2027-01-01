@@ -69,9 +69,9 @@ export function Monitors({ getToken, orgId, admin, open, preferences }: {
     (m.state === "regression" && preferences?.regressions) ||
     (m.state === "retry" && preferences?.retries));
   return (
-    <section aria-label="Private monitoring" className="my-6 border border-rule bg-signal/[0.03] p-5">
+    <section aria-label="Private monitoring" className="surface my-8 p-6">
       <div className="flex items-center justify-between gap-4">
-        <h2 className="font-semibold">Weekly monitoring</h2>
+        <h2 className="text-xl font-semibold">Weekly monitoring</h2>
         <button className="text-sm text-signal hover:underline" onClick={() => refresh((n) => n + 1)}>Refresh status</button>
       </div>
       <p className="mt-1 text-sm text-foreground/70">Choose notification banners in Settings. The first check runs on the next hourly scheduler tick.</p>

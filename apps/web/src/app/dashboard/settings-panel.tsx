@@ -100,7 +100,7 @@ export function SettingsPanel({ settings, getToken, orgId, admin, canScan, hasRe
   const tabs = ["Settings", ...(admin ? ["Audit log", ...(data.billing ? ["Billing"] : [])] : [])];
   return (
     <div className="mb-6">
-      <div className="flex flex-wrap items-center gap-4">
+      <div className="surface flex flex-wrap items-center gap-4 p-4">
         <span className="mr-auto font-mono text-xs uppercase tracking-wider text-signal">{data.billing ? data.plan + " plan" : "Workspace"}</span>
         {tabs.map((item) => (
           <button key={item} className={link + " aria-expanded:underline"} aria-expanded={panel === item}
@@ -131,7 +131,7 @@ export function SettingsPanel({ settings, getToken, orgId, admin, canScan, hasRe
         </div>
       )}
       {!panel && !prefs.onboarded && (
-        <section className="mt-5 border-l-2 border-signal bg-signal/5 p-5" aria-label="Setup guide">
+        <section className="mt-5 rounded-r-xl border-l-2 border-signal bg-signal/5 p-5" aria-label="Setup guide">
           <div className="flex flex-wrap justify-between gap-3">
             <h2 className="font-semibold">{hasReport ? "Review your first results" : "Get started with this workspace"}</h2>
             <button className={link} disabled={busy} onClick={() => save({ onboarded: true })}>{hasReport ? "Finish setup" : "Dismiss"}</button>
