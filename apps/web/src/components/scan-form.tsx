@@ -14,7 +14,10 @@ export function ScanForm() {
 
   async function onSubmit(e: React.FormEvent) {
     e.preventDefault();
-    const target = host.trim().replace(/^https?:\/\//, "").replace(/\/.*$/, "");
+    const target = host
+      .trim()
+      .replace(/^https?:\/\//, "")
+      .replace(/\/.*$/, "");
     if (!target) {
       setState("error");
       setMessage("Enter a domain such as example.com.");
@@ -38,30 +41,36 @@ export function ScanForm() {
   return (
     <div className="w-full max-w-xl">
       <form onSubmit={onSubmit}>
-        <div className="flex flex-col gap-3 sm:flex-row">
-          <label className="sr-only" htmlFor="host">
-            Domain to scan
-          </label>
-          <input
-            id="host"
-            required
-            spellCheck={false}
-            autoCapitalize="none"
-            value={host}
-            onChange={(e) => setHost(e.target.value)}
-            placeholder="yourcompany.com"
-            inputMode="url"
-            autoComplete="off"
-            className="min-w-0 flex-1 border border-rule bg-transparent px-4 py-3.5 font-mono text-base outline-none transition-colors placeholder:text-zinc-400 focus:border-signal focus:ring-2 focus:ring-signal/30"
-          />
-          <button
-            type="submit"
-            disabled={state === "working"}
-            className="shrink-0 bg-signal px-5 py-3.5 font-mono text-sm font-semibold uppercase tracking-[0.12em] text-white transition-opacity hover:opacity-90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-signal disabled:opacity-50 dark:text-zinc-950"
-          >
-            {state === "working" ? "Scanning…" : "Run free scan"}
-          </button>
-        </div>
+        <svg
+          width="23"
+          viewBox="0 0 24 24"
+          stroke="currentColor"
+          strokeWidth="1.7"
+          fill="none"
+          aria-hidden="true"
+        >
+          <circle cx="12" cy="12" r="10" />
+          <ellipse cx="12" cy="12" rx="4.5" ry="10" />
+          <path d="M2 12h20" />
+        </svg>
+        <label className="sr-only" htmlFor="host">
+          Domain to scan
+        </label>
+        <input
+          id="host"
+          required
+          spellCheck={false}
+          autoCapitalize="none"
+          value={host}
+          onChange={(e) => setHost(e.target.value)}
+          placeholder="yourcompany.com"
+          inputMode="url"
+          autoComplete="off"
+          aria-describedby="note"
+        />
+        <button type="submit" disabled={state === "working"} className="btn">
+          {state === "working" ? "Scanning…" : "Run free scan"}
+        </button>
       </form>
 
       {message && (
@@ -76,7 +85,6 @@ export function ScanForm() {
           {message}
         </p>
       )}
-
     </div>
   );
 }

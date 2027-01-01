@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect } from "react";
+import { usePathname } from "next/navigation";
 import Lenis from "lenis";
 import gsap from "gsap";
 import { ScrollTrigger } from "gsap/ScrollTrigger";
@@ -11,7 +12,9 @@ import { ScrollTrigger } from "gsap/ScrollTrigger";
  * Fully disabled for prefers-reduced-motion.
  */
 export function Motion() {
+  const path = usePathname();
   useEffect(() => {
+    if (path === "/") return;
     if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
 
     // Lenis can trap scrolling in Safari; native scroll there, GSAP still runs.
@@ -53,7 +56,7 @@ export function Motion() {
       lenis?.destroy();
       ctx.revert();
     };
-  }, []);
+  }, [path]);
 
   return null;
 }
