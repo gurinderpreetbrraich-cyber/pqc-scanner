@@ -11,6 +11,26 @@ section{background:white;padding:20px;margin:24px 0;border:1px solid #dae5df;bor
 .signin{display:flex;justify-content:center;margin-top:32px}strong{color:#086452}nav{justify-content:flex-start}
 .access{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,175px),1fr));gap:16px;padding:16px 0;border-block:1px solid #dae5df}
 .access dt,small{color:#465d57;font-size:14px}.access dd{margin:2px 0 0;font-weight:600}.access div:first-child dd{text-transform:capitalize}
-</style></head><body><main><header><b>PQC Scanner</b><mark>STAGING · TEST ONLY</mark></header>
-<h1>Sign-in &amp; checkout</h1><p>Use a test account and Stripe test cards only. Switch between your personal account and an organization to check plan access. No live purchases or scans.</p>
+header a{color:#086452;margin-left:auto}button:disabled{opacity:.6;cursor:wait}
+.overview,.grid{display:grid;gap:16px;margin-top:22px}
+.overview{grid-template-columns:2fr 1fr 1fr;background:#103c34;padding:20px;border-radius:14px;color:white}
+.overview small{color:#c5e9de}.overview b{display:block;font-size:22px}.role{text-transform:capitalize}
+.grid{grid-template-columns:250px minmax(0,1fr);align-items:start}
+aside,article{background:white;padding:22px;border:1px solid #dae5df;border-radius:14px;overflow-wrap:anywhere}
+.row{display:flex;gap:12px;flex-wrap:wrap;align-items:center;justify-content:space-between}
+h2,h3,h4{margin:0;letter-spacing:-.025em}h4{margin-top:18px;color:#086452;border-bottom:2px solid #9fcdbf}
+.picker{display:grid;gap:8px;margin:12px 0;font-size:14px}
+select{font:inherit;background:white;color:inherit;padding:10px;border:1px solid #afc7bf;border-radius:8px;width:100%}
+.primary{background:#096652;color:white}
+.entry{width:100%;display:block;text-align:left;border:1px solid transparent;font:inherit;color:inherit;background:white;cursor:pointer;padding:12px;border-radius:8px}
+.entry small{display:block}.entry[aria-pressed=true]{border-color:#82bca9;background:#edf8f5}
+.finding,.step{padding:14px 0;border-bottom:1px solid #dae5df;break-inside:avoid}
+.finding{display:flex;align-items:baseline;gap:12px}.finding p,.step p{margin:3px 0;font-size:14px}
+.tag{font:600 12px monospace;background:#eff2f4;color:#334b51;padding:4px 6px;border-radius:4px}
+.critical{background:#ffe7e4;color:#972914}.warning{background:#ffedc4;color:#754200}.good{background:#dcf6eb;color:#075243}
+.planTitle{margin-top:24px}.step strong{font-size:14px}
+@media(max-width:760px){.grid{grid-template-columns:1fr}.overview{grid-template-columns:repeat(2,1fr)}.overview div:first-child{grid-column:1/-1}.finding{display:block}.finding div{margin-top:6px}article,aside{padding:16px}}
+@media print{nav,aside,button,header a,.overview,.intro,h1,[role=status]{display:none!important}.grid{display:block}body{background:white}main,article{padding:0;border:0}h3,h4{break-after:avoid}}
+</style></head><body><main><header><b>PQC Scanner</b><a href="/dashboard">Private workspace</a><mark>STAGING · TEST ONLY</mark></header>
+<h1>Sign-in &amp; checkout</h1><p class="intro">Use a test account and Stripe test cards only. Switch between your personal account and an organization to check plan access. No live purchases or scans.</p>
 <div id="root">Connecting to Clerk Development…</div></main><script src="/app.js"></script></body></html>

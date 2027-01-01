@@ -6,7 +6,8 @@ import {developmentIssuer,verifier} from "./auth.mjs";
 const key = "pk_test_"+Buffer.from("example-app-123.clerk.accounts.dev$").toString("base64");
 const origin="https://staging.example.org";
 const {publicKey,privateKey}=await generateKeyPair("RS256");
-const verify=verifier(key,origin,publicKey);
+const authenticate=verifier(key,origin,publicKey);
+const verify=async (...args)=>(await authenticate(...args)).session;
 const sign=claims=>new SignJWT({azp:origin,sid:"session",sub:"user",pla:"u:free,o:team",fea:"o:ai_planning",...claims})
   .setProtectedHeader({alg:"RS256"}).setIssuer(developmentIssuer(key))
   .setIssuedAt().setNotBefore(0).setExpirationTime("2m").sign(privateKey);
