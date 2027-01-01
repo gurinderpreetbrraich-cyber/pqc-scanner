@@ -21,10 +21,10 @@ test("requires matching workspace and origin",async()=>{
   await assert.rejects(verify("invalid",""));
 });
 test("isolates buyer scopes and management roles",async()=>{
-  assert.deepEqual(await verify(await sign({}),""),{buyer:"user",admin:true,plan:"free",included:false});
+  assert.deepEqual(await verify(await sign({}),""),{buyer:"user",role:"owner",canGenerate:false,admin:true,plan:"free",included:false});
   for (const rol of ["admin","member"]) {
     const token=await sign({o:{id:"org_a",rol}});
-    assert.deepEqual(await verify(token,"org_a"),{buyer:"organization",admin:rol==="admin",plan:"team",included:true});
+    assert.deepEqual(await verify(token,"org_a"),{buyer:"organization",role:rol,canGenerate:rol==="admin",admin:rol==="admin",plan:"team",included:true});
   }
 });
 
@@ -48,10 +48,10 @@ async function checkWorkspaces({personal, organization, features, userAI, orgAI}
   const userToken = await sign(claims);
   const orgToken = await sign({...claims, o: {id: "org_a", rol: "admin"}});
   assert.deepEqual(await verify(orgToken, "org_a"), {
-    buyer: "organization", admin: true, plan: organization, included: orgAI
+    buyer: "organization", role: "admin", canGenerate: orgAI, admin: true, plan: organization, included: orgAI
   });
   assert.deepEqual(await verify(userToken, ""), {
-    buyer: "user", admin: true, plan: personal, included: userAI
+    buyer: "user", role: "owner", canGenerate: userAI, admin: true, plan: personal, included: userAI
   });
 }
 
@@ -87,4 +87,23 @@ test("a previous workspace's session cannot verify a different workspace", async
   await assert.rejects(verify(token, ""), /Scope changed/);
   const pending = await sign({sts: "pending", pla: "u:pro", fea: "u:ai_planning"});
   await assert.rejects(verify(pending, ""), /Session rejected/);
+});
+
+test("organization roles separate billing from generation across role changes", async () => {
+  for (const [role, admin, canGenerate] of [
+    ["member", false, false], ["admin", true, true], ["member", false, false],
+    ["analyst", false, true], ["viewer", false, false]
+  ]) {
+    for (const claims of [{o:{id:"org_a",rol:role}}, {org_id:"org_a",org_role:"org:"+role}]) {
+      const result = await verify(await sign(claims), "org_a");
+      assert.deepEqual(result, {buyer:"organization", role, plan:"team", included:true, admin, canGenerate});
+      const free = await verify(await sign({...claims, pla:"o:free_org", fea:"u:ai_planning"}), "org_a");
+      assert.equal(free.canGenerate, false);
+    }
+  }
+});
+
+test("unsupported organization roles cannot claim owner privileges", async () => {
+  const token = await sign({o:{id:"org_a",rol:"owner"}});
+  await assert.rejects(verify(token,"org_a"), /Unsupported role/);
 });
