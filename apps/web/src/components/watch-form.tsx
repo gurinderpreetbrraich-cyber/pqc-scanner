@@ -32,8 +32,8 @@ export function WatchForm({ host }: { host: string }) {
   }
 
   return (
-    <section className="mt-12 border border-rule p-5 print:hidden">
-      <h3 className="font-mono text-[11px] font-semibold uppercase tracking-[0.18em] text-zinc-500">
+    <section className="mt-12 surface p-6 print:hidden">
+      <h3 className="text-xl font-semibold tracking-tight">
         Weekly monitoring
       </h3>
       <p className="mt-2 text-sm leading-relaxed text-zinc-600 dark:text-zinc-400">
@@ -60,7 +60,7 @@ export function WatchForm({ host }: { host: string }) {
           <button
             type="submit"
             disabled={state === "working"}
-            className="shrink-0 bg-signal px-5 py-3 font-mono text-sm font-semibold uppercase tracking-[0.12em] text-white transition-opacity hover:opacity-90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-signal disabled:opacity-50 dark:text-zinc-950"
+            className="shrink-0 bg-signal px-5 py-3 text-sm font-semibold text-white transition-opacity hover:opacity-90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-signal disabled:opacity-50 dark:text-zinc-950"
           >
             {state === "working" ? "Sending…" : "Request alerts"}
           </button>

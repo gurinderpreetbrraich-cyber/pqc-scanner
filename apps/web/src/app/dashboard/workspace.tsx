@@ -89,7 +89,7 @@ export function Workspace({ getToken, account, orgId, role }: {
       <div className="flex flex-wrap items-center justify-between gap-4 pb-6 pt-9 sm:pt-14 print:hidden">
         <div>
           <p className={label + " mb-2 text-signal"}>{orgId ? "Team" : "Personal"} · {role}</p>
-          <h1 className="text-3xl font-semibold tracking-tight sm:text-4xl">TLS overview</h1>
+          <h1 className="text-3xl font-semibold tracking-tight sm:text-4xl">Workspace overview</h1>
         </div>
         {account}
       </div>
@@ -103,25 +103,7 @@ export function Workspace({ getToken, account, orgId, role }: {
         <>
           <SettingsPanel settings={settings} admin={admin} canScan={canScan} getToken={getToken} orgId={orgId}
             hasReport={rows.some((row) => row.status === "complete")} />
-          {canScan ? <div className="grid gap-5 border-y border-rule py-6 sm:grid-cols-[1fr_1.25fr] sm:items-center">
-            <div>
-              <h2 className="text-lg font-semibold">Run a private scan</h2>
-              <p className="mt-1 text-sm text-foreground/70">Only scan domains you own or have permission to assess. Results stay in your workspace.</p>
-            </div>
-            <form onSubmit={start} className="flex min-w-0 flex-col gap-2 sm:flex-row">
-              <input id="private-domain" className={input + " flex-1"} aria-label="Domain to scan privately" value={host} required placeholder="api.example.com" autoCapitalize="none" autoComplete="off" spellCheck={false} onChange={(e) => setHost(e.target.value)} disabled={busy} />
-              <button className="bg-signal px-5 py-3 text-sm font-semibold text-white disabled:opacity-50 dark:text-zinc-950" disabled={busy || !host.trim()}>{busy ? "Starting…" : "Scan privately"}</button>
-            </form>
-          </div> : <p className="border-y border-rule py-4 text-sm">Read-only access. You can view and export team reports.</p>}
-          <Monitors preferences={settings.data?.preferences} getToken={getToken} orgId={orgId} admin={admin} open={select} />
-          {submitError && <p role="alert" className="mt-3 text-sm text-red-700 dark:text-red-300">{submitError}</p>}
-          {rows.length === 0 ? (
-            <div className="my-12 border border-dashed border-rule px-6 py-16 text-center">
-              <h2 className="text-xl font-semibold">Your first report will appear here</h2>
-              <p className="mt-2 text-sm text-foreground/70">Reports from this workspace will appear here. Public scans remain separate.</p>
-            </div>
-          ) : (
-            <>
+          {rows.length > 0 && (
               <dl className="my-8 grid divide-y divide-rule border border-rule sm:grid-cols-3 sm:divide-x sm:divide-y-0">
                 {[
                   ["Domains", stats.hosts, "Distinct hosts in recent scans"],
@@ -135,15 +117,34 @@ export function Workspace({ getToken, account, orgId, role }: {
                   </div>
                 ))}
               </dl>
+          )}
+          {canScan ? <div className="surface mb-8 grid gap-5 p-6 lg:grid-cols-[1fr_1.25fr] lg:items-center">
+            <div>
+              <h2 className="text-lg font-semibold">Run a private scan</h2>
+              <p className="mt-1 text-sm text-foreground/70">Only scan domains you own or have permission to assess. Results stay in your workspace.</p>
+            </div>
+            <form onSubmit={start} className="flex min-w-0 flex-col gap-2 sm:flex-row">
+              <input id="private-domain" className={input + " flex-1"} aria-label="Domain to scan privately" value={host} required placeholder="api.example.com" autoCapitalize="none" autoComplete="off" spellCheck={false} onChange={(e) => setHost(e.target.value)} disabled={busy} />
+              <button className="bg-signal px-5 py-3 text-sm font-semibold text-white disabled:opacity-50 dark:text-zinc-950" disabled={busy || !host.trim()}>{busy ? "Starting…" : "Scan privately"}</button>
+            </form>
+          </div> : <p className="border-y border-rule py-4 text-sm">Read-only access. You can view and export team reports.</p>}
+          {submitError && <p role="alert" className="mt-3 text-sm text-red-700 dark:text-red-300">{submitError}</p>}
+          {rows.length === 0 ? (
+            <div className="my-12 border border-dashed border-rule px-6 py-16 text-center">
+              <h2 className="text-xl font-semibold">Your first report will appear here</h2>
+              <p className="mt-2 text-sm text-foreground/70">Reports from this workspace will appear here. Public scans remain separate.</p>
+            </div>
+          ) : (
+            <>
               <div className="flex flex-wrap items-center gap-3">
                 <h2 className="mr-auto text-xl font-semibold">Recent scans</h2>
                 <button className={action + " text-sm"} onClick={() => refresh((n) => n + 1)}>Refresh</button>
                 <input aria-label="Filter by domain" placeholder="Filter by domain" className={input + " w-full text-sm sm:w-48"} value={query} onChange={(e) => setQuery(e.target.value)} />
               </div>
               <p className="my-3 text-xs text-foreground/70" role="status">Showing {filtered?.length} of {rows.length} scans{rows.length === 50 && " · Latest 50 only"}</p>
-              <ul className="border-t border-rule">
+              <ul className="surface px-4">
                 {filtered?.map((row) => (
-                  <li key={row.scan_id} className="border-b border-rule">
+                  <li key={row.scan_id} className="border-b border-rule last:border-0">
                     <button disabled={row.status !== "complete"} onClick={() => select(row.scan_id)}
                       className="grid w-full grid-cols-[1fr_auto] items-center gap-2 py-4 text-left enabled:hover:bg-signal/5 sm:grid-cols-[1fr_10rem_7rem_2rem]">
                       <span className="min-w-0 break-all font-medium">{row.host}
@@ -168,6 +169,7 @@ export function Workspace({ getToken, account, orgId, role }: {
               {!filtered?.length && <p className="py-5">No matching domains. <button className={action} onClick={() => setQuery("")}>Clear filter</button></p>}
             </>
           )}
+          <Monitors preferences={settings.data?.preferences} getToken={getToken} orgId={orgId} admin={admin} open={select} />
         </>
       )}
     </>
@@ -189,11 +191,12 @@ function PrivateReport({ id, getToken, back, orgId, canScan, settings }: { canSc
     return () => controller.abort();
   }, [getToken, id, orgId]);
   return (
-    <div className="mx-auto max-w-3xl">
+    <div className="mx-auto max-w-4xl">
       <div className="mb-6 flex justify-between text-sm print:hidden">
         <button className={action} onClick={back}>← Recent scans</button>
         {report && <button className={action} onClick={() => window.print()}>Print</button>}
       </div>
+      {report && <p className="eyebrow mb-4 print:hidden">Report tools</p>}
       {report && <ReportTools report={report} id={id} getToken={getToken} orgId={orgId} canScan={canScan} settings={settings} />}
       {report && <ExportReport report={report} />}
       {error ? <p role="alert">{error}</p> : report ? <Report report={report} /> : <p role="status">Loading report…</p>}

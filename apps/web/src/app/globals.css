@@ -1,10 +1,13 @@
 @import "tailwindcss";
+@custom-variant dark (&:where(.night, .night *));
 
 :root {
-  --background: #faf9f6;
-  --foreground: #16130e;
-  --signal: #0f766e;
-  --rule: #e3ded2;
+  color-scheme: dark;
+  --background: #070d16;
+  --foreground: #f2f6ff;
+  --signal: #5cf2ca;
+  --rule: #243142;
+  --panel: #0d1623;
 }
 
 @theme inline {
@@ -15,23 +18,305 @@
   --font-sans: var(--font-geist-sans);
   --font-mono: var(--font-geist-mono);
 }
-
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0e0d0b;
-    --foreground: #ece7db;
-    --signal: #2dd4bf;
-    --rule: #2a2721;
-  }
+@theme {
+  --color-zinc-500: #94a4ba;
+  --color-zinc-400: #a0b0c5;
+  --color-zinc-300: #c3cede;
 }
-
 body {
   background: var(--background);
   color: var(--foreground);
   font-family: var(--font-geist-sans), system-ui, sans-serif;
 }
-
 ::selection {
   background: var(--signal);
   color: var(--background);
+}
+:focus-visible {
+  outline: 2px solid var(--signal);
+  outline-offset: 4px;
+}
+button:enabled,
+summary {
+  cursor: pointer;
+}
+nav a:hover,
+footer a:hover {
+  color: var(--signal);
+}
+.frame {
+  width: min(1180px, 88%);
+  margin-inline: auto;
+}
+main {
+  overflow-wrap: anywhere;
+}
+.hero {
+  position: relative;
+  display: grid;
+  grid-template-columns: 52% 1fr;
+  align-items: center;
+  padding-block: clamp(72px, 7vw, 110px);
+}
+.eyebrow {
+  color: var(--signal);
+  font:
+    500 12px/1.5 var(--font-geist-mono),
+    monospace;
+  text-transform: uppercase;
+  letter-spacing: 0.14em;
+}
+.beacon {
+  width: 7px;
+  height: 7px;
+  margin-left: 4px;
+  border-radius: 50%;
+  background: var(--signal);
+  box-shadow:
+    0 0 0 5px #5cf2ca18,
+    0 0 18px #5cf2ca80;
+}
+.hero h1 {
+  margin: 24px 0 22px;
+  font-size: clamp(48px, 5.55vw, 76px);
+  font-weight: 600;
+  letter-spacing: -0.065em;
+  line-height: 1.04;
+}
+.hero h1 span {
+  background: linear-gradient(105deg, #6ff4bf, #43dfea);
+  color: transparent;
+  background-clip: text;
+}
+.mesh {
+  position: absolute;
+  right: -4%;
+  width: 53%;
+  background: radial-gradient(ellipse, #096ca535, transparent 68%);
+}
+.mesh:before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(#5987b577 1px, transparent 1px) center/22px 22px;
+  mask-image: radial-gradient(ellipse, #000 35%, transparent 72%);
+}
+.mesh span {
+  position: absolute;
+  color: #6694ab;
+  font: 18px monospace;
+}
+.mesh canvas {
+  width: 100%;
+  filter: drop-shadow(0 0 18px #10b8c545);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .mesh canvas {
+    animation: arrive 1.8s ease-out;
+  }
+  @keyframes arrive {
+    from {
+      transform: rotate(-12deg) scale(0.9);
+    }
+  }
+}
+.scan-field {
+  padding: 7px;
+  background: #101c2b;
+  border: 1px solid #35465d;
+  border-radius: 14px;
+  box-shadow: 0 8px 32px #0002;
+}
+.scan-field:focus-within {
+  border-color: var(--signal);
+  box-shadow: 0 0 0 3px #5cf2ca18;
+}
+.scan-field input:focus-visible {
+  outline: none;
+}
+.primary {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+  padding: 13px 20px;
+  font-size: 15px;
+  line-height: 22px;
+  font-weight: 650;
+  color: #041712;
+  background: var(--signal);
+  border-radius: 9px;
+}
+.primary span {
+  font-size: 21px;
+}
+.primary:hover,
+main button.bg-signal:hover {
+  background: #9bffde;
+}
+.primary:disabled {
+  opacity: 0.65;
+}
+.surface,
+.desk :is(details.border, dl.border, section.border, div.border),
+.report :is(dl, .border[role="region"]),
+.report-head {
+  border: 1px solid var(--rule);
+  background: var(--panel);
+  border-radius: 16px;
+}
+.split {
+  display: grid;
+  grid-template-columns: 4fr 5fr;
+  gap: 6%;
+  padding-block: 90px;
+}
+.headline {
+  font-size: clamp(32px, 3vw, 46px);
+  font-weight: 600;
+  letter-spacing: -0.05em;
+  margin: 12px 0 20px;
+  line-height: 1.1;
+}
+.desk :is(input, select, textarea, button).border,
+.surface button,
+.actions button,
+.desk button.bg-signal {
+  border-radius: 9px;
+}
+.desk button.border:hover,
+.surface button.border:hover,
+.actions button:hover {
+  background: #5cf2ca0d;
+  border-color: var(--signal);
+}
+.desk details.border {
+  padding: 20px;
+}
+.desk details.border[open] {
+  border-color: #38716d;
+}
+.desk details.border summary {
+  font-size: 16px;
+}
+.desk summary::marker {
+  color: var(--signal);
+}
+.desk h2,
+.desk h3 {
+  letter-spacing: -0.02em;
+}
+.desk dl,
+.report dl {
+  overflow: hidden;
+}
+.report-head {
+  padding: clamp(20px, 4vw, 36px);
+  margin-bottom: 16px;
+  background: linear-gradient(125deg, #103337, var(--panel) 65%);
+}
+.report h3 {
+  font:
+    600 21px/1.3 var(--font-geist-sans),
+    sans-serif;
+  letter-spacing: -0.03em;
+  text-transform: none;
+  color: var(--foreground);
+  margin-bottom: 16px;
+}
+.report thead {
+  background: #162234;
+}
+.report td,
+.report th {
+  padding-block: 14px;
+}
+.report .finding {
+  padding: 20px;
+  border: 1px solid var(--rule);
+  border-radius: 12px;
+  background: var(--panel);
+  margin-bottom: 10px;
+}
+@media (max-width: 900px) {
+  .hero {
+    grid-template-columns: 1fr;
+    padding-block: 60px;
+  }
+  .hero h1 {
+    font-size: clamp(36px, 10.5vw, 66px);
+  }
+  .mesh {
+    width: 45%;
+    right: 0;
+    top: 0;
+    opacity: 0.22;
+    pointer-events: none;
+  }
+  .split {
+    grid-template-columns: 1fr;
+    gap: 28px;
+    padding-block: 55px;
+  }
+}
+@media (max-width: 600px) {
+  .frame {
+    width: 90%;
+  }
+  .mesh {
+    width: 68%;
+    right: -5%;
+    opacity: 0.13;
+    mask-image: linear-gradient(black 40%, transparent 78%);
+  }
+  .hero {
+    padding-block: 44px;
+  }
+  .hero h1 {
+    margin: 18px 0;
+  }
+  .hero p.text-lg {
+    font-size: 16px;
+  }
+  .primary {
+    padding-inline: 12px;
+    gap: 6px;
+    font-size: 14px;
+  }
+  .scan-field svg {
+    margin-left: 4px;
+    width: 17px;
+  }
+}
+@media (max-width: 380px) {
+  .scan-field {
+    flex-wrap: wrap;
+  }
+  .scan-field button {
+    width: 100%;
+  }
+}
+@media print {
+  :root {
+    color-scheme: light;
+    --background: white;
+    --foreground: black;
+    --signal: #075e53;
+    --rule: #aaa;
+    --panel: white;
+  }
+  main *,
+  main .report-head,
+  main .report .finding {
+    color: black !important;
+    background: white !important;
+    box-shadow: none !important;
+  }
+  .report-head,
+  .report dl {
+    break-inside: avoid;
+  }
+  .report h3 {
+    break-after: avoid;
+  }
 }

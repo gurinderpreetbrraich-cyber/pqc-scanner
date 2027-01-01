@@ -38,8 +38,8 @@ export function Report({ report }: { report: ScanReport }) {
     ["Handshakes completed", probes.length ? `${observed} of ${probes.length}` : "No data"],
   ];
   return (
-    <section aria-label={`Scan report for ${report.host}`} className="w-full">
-      <div className="flex flex-col gap-6 border-t-2 border-foreground py-6 sm:flex-row sm:items-start sm:gap-8">
+    <section aria-label={`Scan report for ${report.host}`} className="report w-full">
+      <div className="report-head flex flex-col gap-6 sm:flex-row sm:items-start sm:gap-8">
         {partial ? (
           <div className="shrink-0 border-l-2 border-amber-500 pl-3">
             <p className="font-mono text-xs uppercase tracking-wider text-amber-800 dark:text-amber-300">Inconclusive</p>
@@ -47,7 +47,7 @@ export function Report({ report }: { report: ScanReport }) {
           </div>
         ) : <ScoreReadout score={report.score} />}
         <div className="min-w-0">
-          <h2 className="break-all font-mono text-2xl font-semibold tracking-tight">
+          <h2 className="break-all text-3xl font-semibold tracking-tight">
             {report.host}
           </h2>
           <p className="mt-1 text-sm text-zinc-600 dark:text-zinc-400">{report.verdict}</p>
@@ -97,7 +97,7 @@ export function Report({ report }: { report: ScanReport }) {
       <h3 className="mt-10 font-mono text-[11px] font-semibold uppercase tracking-[0.18em] text-zinc-500">Findings</h3>
       <ul className="mt-2">
         {report.findings.map((f) => (
-          <li key={f.title} className="break-inside-avoid border-b border-rule py-4 first:pt-0">
+          <li key={f.title} className="finding break-inside-avoid">
             <p className={`font-mono text-[11px] font-semibold uppercase tracking-[0.14em] ${severityStyles[f.severity] ?? severityStyles.info}`}>
               {f.severity}
             </p>

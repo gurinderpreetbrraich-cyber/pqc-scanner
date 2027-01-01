@@ -2,153 +2,49 @@
 
 import { useEffect, useRef } from "react";
 
-/**
- * Signature moment: an ML-KEM lattice.
- * A grid of points (the lattice) with a hidden short vector highlighted —
- * the geometric idea Module-LWE hardness rests on. Points near the
- * pointer displace slightly; the short vector pulses in signal teal.
- * Canvas, devicePixelRatio-aware, paused off-screen, off for
- * prefers-reduced-motion (static frame instead).
- */
+// Draw the mesh once. The entrance animation only transforms the finished layer.
 export function Lattice() {
   const ref = useRef<HTMLCanvasElement>(null);
-
   useEffect(() => {
-    const canvas = ref.current;
-    if (!canvas) return;
-    const ctx = canvas.getContext("2d");
+    const ctx = ref.current?.getContext("2d");
     if (!ctx) return;
-
-    const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    const dark = window.matchMedia("(prefers-color-scheme: dark)").matches;
-    const ink = dark ? "236,231,219" : "22,19,14";
-    const signal = dark ? "#2dd4bf" : "#0f766e";
-
-    let width = 0;
-    let height = 0;
-    let raf = 0;
-    let running = true;
-    const pointer = { x: -9999, y: -9999 };
-
-    const resize = () => {
-      const rect = canvas.getBoundingClientRect();
-      const dpr = Math.min(window.devicePixelRatio || 1, 2);
-      width = rect.width;
-      height = rect.height;
-      canvas.width = width * dpr;
-      canvas.height = height * dpr;
-      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    };
-    resize();
-    window.addEventListener("resize", resize);
-
-    const onMove = (e: PointerEvent) => {
-      const rect = canvas.getBoundingClientRect();
-      pointer.x = e.clientX - rect.left;
-      pointer.y = e.clientY - rect.top;
-    };
-    const onLeave = () => {
-      pointer.x = -9999;
-      pointer.y = -9999;
-    };
-    canvas.addEventListener("pointermove", onMove);
-    canvas.addEventListener("pointerleave", onLeave);
-
-    const observer = new IntersectionObserver(([entry]) => {
-      running = entry.isIntersecting;
-    });
-    observer.observe(canvas);
-
-    const draw = (t: number) => {
-      ctx.clearRect(0, 0, width, height);
-      const gap = 34;
-      const cols = Math.ceil(width / gap) + 1;
-      const rows = Math.ceil(height / gap) + 1;
-      // Skewed basis vectors: a lattice, not a plain grid.
-      const bx = { x: gap, y: gap * 0.22 };
-      const by = { x: gap * 0.35, y: gap };
-
-      const point = (i: number, j: number) => {
-        let x = i * bx.x + j * by.x - gap;
-        let y = i * bx.y + j * by.y - gap;
-        const dx = x - pointer.x;
-        const dy = y - pointer.y;
-        const dist = Math.hypot(dx, dy);
-        if (dist < 130 && dist > 0.01) {
-          const force = (1 - dist / 130) * 10;
-          x += (dx / dist) * force;
-          y += (dy / dist) * force;
-        }
-        return { x, y };
-      };
-
-      // Basis lines, faint.
-      ctx.strokeStyle = `rgba(${ink},0.07)`;
-      ctx.lineWidth = 1;
-      for (let j = 0; j < rows; j++) {
-        ctx.beginPath();
-        for (let i = 0; i < cols; i++) {
-          const p = point(i, j);
-          if (i === 0) ctx.moveTo(p.x, p.y);
-          else ctx.lineTo(p.x, p.y);
-        }
-        ctx.stroke();
-      }
-
-      // Lattice points.
-      for (let j = 0; j < rows; j++) {
-        for (let i = 0; i < cols; i++) {
-          const p = point(i, j);
-          ctx.beginPath();
-          ctx.arc(p.x, p.y, 1.6, 0, Math.PI * 2);
-          ctx.fillStyle = `rgba(${ink},0.35)`;
-          ctx.fill();
-        }
-      }
-
-      // The short vector: origin to a near lattice point, in signal.
-      const origin = point(2, 2);
-      const target = point(4, 3);
-      const pulse = reduced ? 1 : 0.65 + 0.35 * Math.sin(t / 900);
-      ctx.strokeStyle = signal;
-      ctx.globalAlpha = pulse;
-      ctx.lineWidth = 2;
-      ctx.beginPath();
-      ctx.moveTo(origin.x, origin.y);
-      ctx.lineTo(target.x, target.y);
-      ctx.stroke();
-      ctx.beginPath();
-      ctx.arc(target.x, target.y, 4, 0, Math.PI * 2);
-      ctx.fillStyle = signal;
-      ctx.fill();
-      ctx.globalAlpha = 1;
-    };
-
-    if (reduced) {
-      draw(0);
-    } else {
-      const loop = (t: number) => {
-        if (running) draw(t);
-        raf = requestAnimationFrame(loop);
-      };
-      raf = requestAnimationFrame(loop);
+    ctx.setTransform(2, 0, 0, 2, 600, 560);
+    ctx.clearRect(-300, -280, 600, 560);
+    ctx.rotate(-0.52);
+    ctx.globalCompositeOperation = "lighter";
+    const tau = 2 * Math.PI;
+    const { cos, sin } = Math;
+    function point(u: number, v: number) {
+      const r = 82 + 17 * cos(3 * u + 1);
+      const radius = 158 + r * cos(v);
+      const height = r * sin(v) + 48 * sin(2 * u - 0.6);
+      return [radius * cos(u), radius * sin(u) * 0.66 - height * 0.75];
     }
-
-    return () => {
-      cancelAnimationFrame(raf);
-      window.removeEventListener("resize", resize);
-      canvas.removeEventListener("pointermove", onMove);
-      canvas.removeEventListener("pointerleave", onLeave);
-      observer.disconnect();
-    };
+    const ink = ctx.createLinearGradient(-110, -170, 90, 190);
+    ink.addColorStop(0, "#6effd5");
+    ink.addColorStop(0.48, "#19babd");
+    ink.addColorStop(1, "#426bff");
+    ctx.strokeStyle = ink;
+    for (let i = 0; i < 360; i++) {
+      const ring = i < 260;
+      ctx.lineWidth = ring ? 0.95 : 0.65;
+      ctx.globalAlpha = ring ? 0.53 : 0.24;
+      ctx.beginPath();
+      for (let j = 0; j <= 240; j++) {
+        const t = (tau * j) / 240;
+        const [x, y] = ring
+          ? point((tau * i) / 260, t)
+          : point(t, (tau * (i - 260)) / 100 + t * 2);
+        ctx.lineTo(x, y);
+      }
+      ctx.stroke();
+    }
   }, []);
-
   return (
-    <canvas
-      ref={ref}
-      className="h-full w-full"
-      role="img"
-      aria-label="Animated lattice grid with a highlighted short vector, illustrating the mathematics behind ML-KEM"
-    />
+    <div className="mesh" aria-hidden="true">
+      <canvas ref={ref} width="1200" height="1120" />
+      <span className="left-10 top-[14%]">+</span>
+      <span className="bottom-[14%] right-10">+</span>
+    </div>
   );
 }

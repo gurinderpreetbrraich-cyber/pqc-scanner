@@ -46,9 +46,9 @@ function Planning({ report, id, getToken, orgId, settings }: Props) {
       <summary className="cursor-pointer font-semibold text-signal">Migration plan</summary>
       <p className="my-3 text-sm">The free standard plan groups recommendations by priority and suggests owners. It uses only this report and makes no AI requests.</p>
       <div className="flex flex-wrap gap-2 print:hidden">
-        <button className={secondary} disabled={busy} onClick={() => generate(false)}>Build standard plan</button>
+        <button className={primary} disabled={busy} onClick={() => generate(false)}>Build standard plan</button>
         {settings?.ai_enabled && settings.ai_entitled && !report.inconclusive &&
-          <button className={primary} disabled={busy} onClick={() => generate(true)}>Schedule with AI</button>}
+          <button className={secondary} disabled={busy} onClick={() => generate(true)}>Schedule with AI</button>}
       </div>
       {!report.inconclusive && settings && (
         <p className="mt-2 text-xs leading-relaxed text-foreground/70">
