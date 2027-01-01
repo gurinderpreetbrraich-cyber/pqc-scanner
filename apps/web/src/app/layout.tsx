@@ -16,7 +16,7 @@ const geistMono = Geist_Mono({
 const jsonLd = {
   "@context": "https://schema.org",
   "@type": "WebApplication",
-  name: "PQC Readiness Scanner",
+  name: "QNTM",
   url: "https://pqc-scanner-tau.vercel.app",
   applicationCategory: "SecurityApplication",
   operatingSystem: "Web",
@@ -26,7 +26,7 @@ const jsonLd = {
 };
 
 export const metadata: Metadata = {
-  title: "PQC Readiness Scanner — Is your encryption quantum-ready?",
+  title: "QNTM — Post-quantum TLS readiness",
   description:
     "Scan your domain for post-quantum TLS readiness: hybrid ML-KEM key exchange, certificate posture, and an evidence-first migration plan.",
 };
