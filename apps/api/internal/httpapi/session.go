@@ -48,8 +48,12 @@ type sessionClaims struct {
 // ClerkVerifier uses a pinned instance key. No network or token-selected keys.
 func ClerkVerifier(issuer, key string, origins []string) (VerifySession, error) {
 	u, err := url.Parse(issuer)
-	if err != nil || u.Scheme != "https" || u.Host == "" || u.Path != "" || u.RawQuery != "" || u.Fragment != "" || u.User != nil {
+	if err != nil || u.Scheme != "https" || u.Hostname() == "" || u.User != nil || strings.ContainsAny(issuer, "?#") {
 		return nil, errors.New("expected Clerk HTTPS issuer origin")
+	}
+	origin := "https://" + u.Host
+	if issuer != origin && (issuer != origin+"/__clerk" || !slices.Contains(origins, origin)) {
+		return nil, errors.New("expected Clerk origin or same-origin /__clerk proxy")
 	}
 	public, err := jwt.ParseRSAPublicKeyFromPEM([]byte(strings.ReplaceAll(key, `\n`, "\n")))
 	if err != nil {

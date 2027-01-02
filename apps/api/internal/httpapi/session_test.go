@@ -36,6 +36,29 @@ func TestSession(t *testing.T) {
 		t.Fatal(err)
 	}
 	now := time.Now().Unix()
+	t.Run("same-origin proxy", func(t *testing.T) {
+		const proxy = app + "/__clerk"
+		for _, invalid := range []string{issuer + "/__clerk", app + "/other", proxy + "/", proxy + "?x", proxy + "#fragment", app + "/%5f_clerk"} {
+			if _, err := httpapi.ClerkVerifier(invalid, public, []string{app}); err == nil {
+				t.Fatalf("accepted invalid issuer %s", invalid)
+			}
+		}
+		check, err := httpapi.ClerkVerifier(proxy, public, []string{app})
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, iss := range []string{proxy, app, issuer} {
+			c := jwt.MapClaims{"iss": iss, "sub": "user_1", "sid": "session", "azp": app, "iat": now, "nbf": now - 1, "exp": now + 60}
+			raw, err := jwt.NewWithClaims(jwt.SigningMethodRS256, c).SignedString(key)
+			if err != nil {
+				t.Fatal(err)
+			}
+			id, err := check(raw)
+			if (err == nil) != (iss == proxy) || (err == nil && id.Scope != proxy+"|user_1") {
+				t.Fatalf("unexpected verification result for %s", iss)
+			}
+		}
+	})
 	for name, override := range map[string]jwt.MapClaims{
 		"valid": {}, "team": {"o": map[string]string{"id": "org_a", "rol": "admin"}}, "unsupported": {"o": map[string]string{"id": "org_a", "rol": "owner"}}, "missing role": {"o": map[string]string{"id": "org_a"}}, "issuer": {"iss": app}, "party": {"azp": issuer}, "expired": {"exp": now - 1}, "pending": {"sts": "pending"}, "no user": {"sub": ""}, "no session": {"sid": ""}, "future": {"nbf": now + 60}, "missing expiration": {"exp": nil},
 	} {
