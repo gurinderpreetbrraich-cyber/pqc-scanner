@@ -53,3 +53,14 @@ export function overview(scans: Entry[]) {
     retry: latest.filter((row) => row.status === "failed" || row.inconclusive).length,
   };
 }
+
+export function resultLabel(row:Entry) {
+  if(row.status!=="complete")return row.status;
+  if(row.inconclusive||row.score==null)return "Inconclusive";
+  return row.quantum_safe_key_exchange?"Hybrid":"Unconfirmed";
+}
+
+export function filterScans(rows:Entry[],query:string,filter:string){
+  const term=query.trim().toLowerCase();
+  return rows.filter(row=>row.host.toLowerCase().includes(term)&&(!filter||resultLabel(row)===filter));
+}

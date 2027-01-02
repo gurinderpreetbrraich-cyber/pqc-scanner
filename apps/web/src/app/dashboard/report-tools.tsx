@@ -16,6 +16,7 @@ type Props = {
 };
 
 function Planning({ report, id, getToken, orgId, settings }: Props) {
+  const [done, setDone] = useState<number[]>([]);
   const [plan, setPlan] = useState<Plan>();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -31,6 +32,7 @@ function Planning({ report, id, getToken, orgId, settings }: Props) {
   }
   async function generate(ai: boolean) {
     setCopyStatus("");
+    setDone([]);
     setPlan(undefined);
     setBusy(true);
     setError("");
@@ -42,7 +44,7 @@ function Planning({ report, id, getToken, orgId, settings }: Props) {
     } finally { setBusy(false); }
   }
   return (
-    <details className="mb-3 border border-rule p-4">
+    <details id="migration-plan" className="mb-3 border border-rule p-4">
       <summary className="cursor-pointer font-semibold text-signal">Migration plan</summary>
       <p className="my-3 text-sm">The free standard plan groups recommendations by priority and suggests owners. It uses only this report and makes no AI requests.</p>
       <div className="flex flex-wrap gap-2 print:hidden">
@@ -71,6 +73,7 @@ function Planning({ report, id, getToken, orgId, settings }: Props) {
             <button className={secondary} type="button" onClick={copyPlan}>Copy checklist</button>
             <span role="status" className="text-xs">{copyStatus}</span>
           </div>
+          <p className="my-3 text-sm" role="status">{done.length} of {sections.reduce((n, s) => n + s.items.length, 0)} complete · Progress resets when you leave this report or rebuild the plan.</p>
           {sections.map(({ phase, items }) => (
             <section key={phase} className="mt-5 border-t border-rule pt-3">
               <h4 className="font-semibold text-signal">{phase} · {items.length}</h4>
@@ -80,7 +83,11 @@ function Planning({ report, id, getToken, orgId, settings }: Props) {
                     <p className="text-xs font-semibold">
                       {step.owner}{step.detail && <> · Finding {step.finding} · {step.detail.severity}</>}
                     </p>
-                    <p className="my-1">{step.action}</p>
+                    <label className="my-2 flex items-start gap-3">
+                      <input type="checkbox" className="mt-1 accent-signal" checked={done.includes(step.finding)}
+                        onChange={() => setDone(old => old.includes(step.finding) ? old.filter(id => id !== step.finding) : [...old, step.finding])} />
+                      {step.action}
+                    </label>
                     {step.check && <p className="text-foreground/80"><strong>Verify</strong> · {step.check}</p>}
                     {step.detail && (
                       <details className="mt-2 text-xs">

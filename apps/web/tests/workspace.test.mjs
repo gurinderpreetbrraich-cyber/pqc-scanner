@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { overview, workspaceRequest } from "../src/lib/workspace.ts";
+import { filterScans, overview, workspaceRequest } from "../src/lib/workspace.ts";
 
 test("the latest scan of each host determines its status", () => {
   const full = { host: "a.example", status: "complete", score: 90, quantum_safe_key_exchange: true };
@@ -66,4 +66,15 @@ test("planning and preferences send only requested fields to workspace routes", 
     ["POST","/v1/workspace/scans/id/plan",'{"ai":true}'],
     ["GET","/v1/workspace/audit",undefined],
   ]);
+});
+
+test("domain and status filters compose without promoting incomplete evidence", () => {
+  const good = { host: "api.example", status: "complete", quantum_safe_key_exchange: true, score: 89 };
+  const rows = [good, { ...good, host: "other.example" }, { ...good, inconclusive: true },
+    { ...good, status: "running" }, { ...good, score: null }, { ...good, score: 0, quantum_safe_key_exchange: false }];
+  assert.deepEqual(filterScans(rows, " API ", "Hybrid"), [good]);
+  assert.deepEqual(filterScans(rows, "", "Inconclusive"), [rows[2], rows[4]]);
+  assert.deepEqual(filterScans(rows, "", "Unconfirmed"), [rows[5]]);
+  assert.deepEqual(filterScans(rows, "", "running"), [rows[3]]);
+  assert.deepEqual(filterScans(rows, "", ""), rows);
 });

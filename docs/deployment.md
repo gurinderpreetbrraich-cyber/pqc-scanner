@@ -1,41 +1,27 @@
-# Deployment
+# QNTM · Deployment and verification
 
-Goal: a public URL where real scans work (clean outbound TLS), at ~zero cost
-until validation proves people care.
+The web project builds from `apps/web` on Vercel. The [Render blueprint](../render.yaml) builds the API from `apps/api`. Review the target environment before changing settings. This guide describes checks for an approved release.
 
-## Architecture
-- Web (Next.js) -> Vercel (free Hobby tier), root directory `apps/web`
-- API (Go) -> Fly.io (recommended) or Render free
-- Env wiring: web needs `NEXT_PUBLIC_API_BASE_URL=https://<api-host>`;
-  API needs `ALLOWED_ORIGINS=https://<web-host>`
+## Configuration
 
-## Option A: Fly.io (recommended)
-Smallest machine ~$2.19/mo, covered by the $5/mo Free-plan usage allowance
-(card required). Auto-suspend when idle keeps usage near zero; wake is fast.
-1. Create account at fly.io, add card (Free plan).
-2. Install flyctl, `fly auth login`.
-3. In `apps/api`: `fly launch --no-deploy` (accept existing fly.toml,
-   pick a unique app name), then `fly deploy`.
-4. `curl https://<app>.fly.dev/healthz`
+| Location | Variable | Value to verify |
+| --- | --- | --- |
+| Web | `NEXT_PUBLIC_API_BASE_URL` | HTTPS origin of the corresponding API |
+| Web | `NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY` | Publishable key for the matching instance when enabling sign-in |
+| API | `ALLOWED_ORIGINS` | Comma-separated web origins without spaces. The first supplies the web link base. |
+| API | `PUBLIC_BASE_URL` | Public API origin for confirmation links |
+| API | `DATABASE_URL` | Environment-specific PostgreSQL connection string |
+| API | `CLERK_ISSUER`, `CLERK_JWT_KEY` | Matching Clerk issuer and public verification key for private workspaces |
+| API | `CLERK_BILLING_ENABLED` | Keep explicitly set to `false` while sales are disabled |
 
-## Option B: Render free
-No card. Free web service sleeps after 15 min idle; first request takes
-~1 minute to wake. Fine for demos, weak for validation outreach.
-1. Create account at render.com, connect GitHub.
-2. New -> Blueprint -> select this repo (uses render.yaml).
-3. Deploy; note the https://<name>.onrender.com URL.
+Keep development credentials and data isolated from production. Store connection strings and server credentials in the hosting environment. Leave paid model credentials unset for template-only operation. Changing public Next.js environment variables requires a new web build.
 
-## Web on Vercel
-1. Create account at vercel.com with GitHub.
-2. Import this repo; set Root Directory to `apps/web`.
-3. Env: `NEXT_PUBLIC_API_BASE_URL` = API URL from above.
-4. Deploy; then set the API's `ALLOWED_ORIGINS` to the Vercel URL and
-   redeploy the API.
+## Release checks
 
-## Verify (the moment of truth)
-```bash
-curl -X POST https://<api>/v1/scans -H 'content-type: application/json' \
-  -d '{"host":"cloudflare.com"}'
-curl https://<api>/v1/scans/<scan_id>   # expect quantum_safe_key_exchange: true
-```
-Then scan our own web domain — dogfooding is the first report.
+1. Confirm CI passed on the intended revision. Before adopting production startup validation, verify `APP_ENV` and every required origin, Clerk and billing setting against the target API configuration.
+2. Check `GET /healthz` on the API. Confirm the homepage and `/sample` load, the sample is labeled fictional, and pricing offers no live checkout.
+3. Check `/dashboard`. Without a publishable key it should explain unavailable sign-in. With staging credentials, verify personal and team separation, role changes, private reports and standard planning.
+4. Use only an authorized test domain for a network check. Public submissions publish report history. A successful hybrid handshake depends on the endpoint.
+5. Verify print output and monitoring permissions. Record the web and API revisions together.
+
+If checks fail, pause the rollout, restore the last compatible known-good release and verify health and workspace access again. Do not expose private results to work around authentication problems.

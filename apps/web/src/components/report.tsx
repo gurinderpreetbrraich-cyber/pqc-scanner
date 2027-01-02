@@ -1,3 +1,6 @@
+"use client";
+
+import { Highlight } from "./console";
 import type { ScanReport } from "@/lib/api";
 
 const severityStyles: Record<string, string> = {
@@ -8,27 +11,12 @@ const severityStyles: Record<string, string> = {
   critical: "text-red-600 dark:text-red-400",
 };
 
-function ScoreReadout({ score }: { score: number }) {
-  const color = score >= 80 ? "bg-signal" : score >= 50 ? "bg-amber-500" : "bg-red-500";
-  return (
-    <div className="shrink-0" aria-label={`Score ${score} of 100`}>
-      <div className="font-mono text-6xl font-semibold leading-none tracking-tight">
-        {score}
-        <span className="text-lg font-normal text-zinc-400">/100</span>
-      </div>
-      <div className="mt-3 h-[3px] w-32 bg-rule" aria-hidden="true">
-        <div className={`h-full ${color}`} style={{ width: `${score}%` }} />
-      </div>
-      <p className="mt-2 font-mono text-[10px] uppercase tracking-[0.18em] text-zinc-500">
-        Posture score
-      </p>
-    </div>
-  );
-}
-
-export function Report({ report }: { report: ScanReport }) {
+export function Report({ report, planning = false }: { report: ScanReport; planning?: boolean }) {
   const cert = report.certificate;
-  const partial = report.inconclusive;
+  const partial = report.inconclusive || report.score == null;
+  const priority = ["critical", "warning", "hygiene", "info"]
+    .map(level => report.findings.find(f => f.severity === level && f.action))
+    .find(Boolean);
   const probes = report.probes ?? [];
   const primary = probes[0];
   const observed = probes.filter((probe) => probe.success).length;
@@ -38,19 +26,22 @@ export function Report({ report }: { report: ScanReport }) {
     ["Handshakes completed", probes.length ? `${observed} of ${probes.length}` : "No data"],
   ];
   return (
-    <section aria-label={`Scan report for ${report.host}`} className="w-full">
-      <div className="flex flex-col gap-6 border-t-2 border-foreground py-6 sm:flex-row sm:items-start sm:gap-8">
-        {partial ? (
-          <div className="shrink-0 border-l-2 border-amber-500 pl-3">
-            <p className="font-mono text-xs uppercase tracking-wider text-amber-800 dark:text-amber-300">Inconclusive</p>
-            <p className="mt-1 text-sm">Score withheld</p>
-          </div>
-        ) : <ScoreReadout score={report.score} />}
-        <div className="min-w-0">
-          <h2 className="break-all font-mono text-2xl font-semibold tracking-tight">
-            {report.host}
-          </h2>
-          <p className="mt-1 text-sm text-zinc-600 dark:text-zinc-400">{report.verdict}</p>
+    <section aria-label={`Scan report for ${report.host}`} className="report">
+      <h2 className="heading">{report.host}</h2>
+      <Highlight report label="TLS posture score" value={partial ? undefined : report.score} total={100}
+        caption={partial ? "Inconclusive · Score withheld" : report.quantum_safe_key_exchange ? "Hybrid ML-KEM observed" : "Hybrid ML-KEM unconfirmed"}>
+        <small>↳ Recommended action</small>
+        <div>
+          <h3>{partial ? "Verify the endpoint" : priority?.title || "Review the evidence"}</h3>
+          <p>{partial ? "Review the incomplete probes and retry before drawing conclusions." : priority?.action || report.verdict}</p>
+        </div>
+        {planning ? <button className="cta" onClick={() => {
+          const plan = document.querySelector<HTMLDetailsElement>("#migration-plan");
+          if (plan) { plan.open = true; plan.querySelector("summary")?.focus(); plan.scrollIntoView(); }
+        }}>Open migration plan ↗</button> : <a className="cta" href="#findings">View findings ↓</a>}
+      </Highlight>
+      <div className="mb-6">
+          <p className="font-medium">{report.verdict}</p>
           {report.scanned_at && (
             <p className="mt-1 font-mono text-xs text-zinc-500">
               Scanned {new Date(report.scanned_at).toISOString().slice(0, 16).replace("T", " ")} UTC
@@ -70,16 +61,6 @@ export function Report({ report }: { report: ScanReport }) {
                 ` · hybrid observation ${report.change.quantum_safe_change}`}
             </p>
           )}
-          <span className={`mt-3 block font-mono text-[11px] font-semibold uppercase tracking-[0.14em] ${
-            report.quantum_safe_key_exchange
-              ? severityStyles.good
-              : severityStyles.warning
-          }`}>
-            {report.quantum_safe_key_exchange
-              ? "Hybrid ML-KEM observed"
-              : "Hybrid ML-KEM unconfirmed"}
-          </span>
-        </div>
       </div>
 
       <dl className="grid divide-y divide-rule border border-rule bg-foreground/[0.025] sm:grid-cols-3 sm:divide-x sm:divide-y-0">
@@ -94,7 +75,7 @@ export function Report({ report }: { report: ScanReport }) {
         This report covers one public TLS endpoint. The connection to the origin and internal systems remain unverified.
       </p>
 
-      <h3 className="mt-10 font-mono text-[11px] font-semibold uppercase tracking-[0.18em] text-zinc-500">Findings</h3>
+      <h3 id="findings" className="mt-10 font-mono text-[11px] font-semibold uppercase tracking-[0.18em] text-zinc-500">Findings</h3>
       <ul className="mt-2">
         {report.findings.map((f) => (
           <li key={f.title} className="break-inside-avoid border-b border-rule py-4 first:pt-0">
@@ -122,6 +103,7 @@ export function Report({ report }: { report: ScanReport }) {
                   <th className="px-4 py-2 font-medium">Probe</th>
                   <th className="px-4 py-2 font-medium">Result</th>
                   <th className="px-4 py-2 font-medium">TLS</th>
+                  <th className="px-4 py-2 font-medium">Group</th>
                   <th className="px-4 py-2 font-medium">Cipher</th>
                 </tr>
               </thead>
@@ -135,7 +117,8 @@ export function Report({ report }: { report: ScanReport }) {
                       </span>
                     </td>
                     <td className="px-4 py-2 text-zinc-600 dark:text-zinc-400">{p.version ?? "—"}</td>
-                    <td className="px-4 py-2 font-mono text-xs text-zinc-600 dark:text-zinc-400">{p.cipher ?? "—"}</td>
+                    <td className="px-4 py-2 font-mono text-xs text-zinc-600 dark:text-zinc-400">{p.group ?? "—"}</td>
+                    <td className="px-4 py-2 font-mono text-xs">{p.cipher ?? "—"}</td>
                   </tr>
                 ))}
               </tbody>
@@ -154,7 +137,7 @@ export function Report({ report }: { report: ScanReport }) {
               ["Issuer", cert.issuer],
               ["Expires in", cert.days_to_expiry != null ? `${cert.days_to_expiry} days` : undefined],
               ["Chain length", cert.chain_length],
-              ["OCSP stapling", cert.ocsp_stapled ? "yes" : "no"],
+              ["OCSP stapling", cert.ocsp_stapled == null ? undefined : cert.ocsp_stapled ? "yes" : "no"],
               ["SCTs", cert.sct_count],
             ].filter(([, v]) => v !== undefined && v !== "").map(([k, v]) => (
               <div key={k as string}>
