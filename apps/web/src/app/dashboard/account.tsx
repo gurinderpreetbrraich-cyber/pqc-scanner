@@ -19,7 +19,7 @@ export function Account() {
     );
   }
   return (
-    <ClerkProvider publishableKey={key} afterSignOutUrl="/dashboard">
+    <ClerkProvider publishableKey={key} proxyUrl={key.startsWith("pk_live_") ? "/__clerk" : undefined} afterSignOutUrl="/dashboard">
       <Session />
     </ClerkProvider>
   );
