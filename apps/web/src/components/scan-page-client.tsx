@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { getScan, getDomainHistory, type ScanReport, type DomainHistory } from "@/lib/api";
+import { Console } from "./console";
 import { Report } from "@/components/report";
 import { WatchForm } from "@/components/watch-form";
 
@@ -43,8 +44,8 @@ export function ScanPageClient({ scanId }: { scanId: string }) {
   }, [scanId]);
 
   return (
-    <main className="mx-auto w-full max-w-3xl flex-1 px-6 py-12">
-      <div className="flex flex-wrap items-center justify-between gap-4 print:hidden">
+    <Console scope="Public report">
+      <div className="flex flex-wrap items-center justify-between gap-4 pt-6 print:hidden">
         <Link href="/" className="font-mono text-[11px] uppercase tracking-[0.12em] text-zinc-500 hover:text-signal">
           ← Run another scan
         </Link>
@@ -118,6 +119,6 @@ export function ScanPageClient({ scanId }: { scanId: string }) {
           </p>
         )}
       </div>
-    </main>
+    </Console>
   );
 }

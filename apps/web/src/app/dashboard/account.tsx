@@ -1,15 +1,20 @@
 "use client";
 
 import { ClerkProvider, OrganizationSwitcher, SignIn, UserButton, useAuth } from "@clerk/react";
+import Link from "next/link";
 import { Workspace } from "./workspace";
 
 export function Account() {
   const key = process.env.NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY;
   if (!key) {
     return (
-      <div className="mx-auto max-w-md py-24">
-        <h1 className="text-3xl font-semibold tracking-tight">Private scans are unavailable</h1>
-        <p className="mt-3 leading-relaxed">Sign-in hasn’t been configured for this deployment. Scans on the homepage are public.</p>
+      <div className="py-12">
+        <h1 className="heading">Private workspace<span>.</span></h1>
+        <div className="panel">
+          <h3>Private scans are unavailable</h3>
+          <p className="my-5 max-w-xl">Sign-in hasn’t been configured for this deployment. Public scans publish the domain and report history. Keep confidential domains out of public scans.</p>
+          <Link href="/sample" className="cta">Explore a sample report ↗</Link>
+        </div>
       </div>
     );
   }
@@ -27,7 +32,7 @@ function Session() {
     return (
       <div className="grid items-center gap-10 py-14 md:grid-cols-2">
         <div>
-          <h1 className="text-4xl font-semibold tracking-tight">Your TLS reports, in one place.</h1>
+          <h1 className="heading">Your TLS reports, in one place.</h1>
           <p className="mt-4 max-w-sm leading-relaxed">Sign in to run private scans and compare results. Earlier public reports stay public.</p>
         </div>
         <SignIn routing="hash" withSignUp fallbackRedirectUrl="/dashboard" />

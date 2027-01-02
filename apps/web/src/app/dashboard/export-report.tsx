@@ -56,11 +56,11 @@ export function ExportReport({ report }: { report: ScanReport }) {
       <summary className="cursor-pointer font-semibold text-signal">Export branded PDF</summary>
       <form onSubmit={download} className="mt-4 grid gap-4 text-sm sm:grid-cols-[1fr_auto]">
         <label>Company name
-          <input name="brand" required maxLength={48} defaultValue={organization?.name?.slice(0, 48) || "PQC Scanner"}
+          <input name="brand" required maxLength={48} defaultValue={organization?.name?.slice(0, 48) || "QNTM"}
             className="mt-1 block w-full border border-rule bg-background p-2" />
         </label>
         <label>Accent color
-          <input name="color" type="color" defaultValue="#0f766e" className="mt-1 block h-10 w-24" />
+          <input name="color" type="color" defaultValue="#002bff" className="mt-1 block h-10 w-24" />
         </label>
         <label className="min-w-0">Optional logo · PNG or JPEG up to 2 MB
           <input type="file" name="logo" accept="image/png,image/jpeg" className="mt-2 block w-full file:mr-2 file:border file:border-rule file:p-2" />

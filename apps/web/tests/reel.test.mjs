@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { sceneAt } from "../src/lib/reel.ts";
+import { sceneAt, nextAngle } from "../src/lib/reel.ts";
 const centers = [100, 300, 700];
 test("scrolling in either direction clamps to the reel and respects unequal chapter heights", () => {
   assert.deepEqual(
@@ -22,7 +22,7 @@ import { readFileSync } from "node:fs";
 test("every hero angle and scroll frame has a local WebP asset", () => {
   const paths = [
     ...Array.from({ length: 81 }, (_, i) => "reel/" + i),
-    ...Array.from({ length: 5 }, (_, i) => "r4_" + (i - 2)),
+    ...Array.from({ length: 61 }, (_, i) => "turn/" + i),
   ];
   for (const path of paths) {
     const data = readFileSync(
@@ -30,4 +30,14 @@ test("every hero angle and scroll frame has a local WebP asset", () => {
     );
     assert.equal(data.toString("ascii", 8, 12), "WEBP", path);
   }
+});
+test("knot eases without overshoot and snaps for reduced motion", () => {
+  const a = nextAngle(0, 30, 16, false);
+  assert.ok(a > 0 && a < 30);
+  assert.ok(
+    Math.abs(nextAngle(a, 30, 16, false) - nextAngle(0, 30, 32, false)) < 1e-8,
+  );
+  assert.ok(nextAngle(a, -30, 16, false) < a);
+  assert.equal(nextAngle(0, 40, 16, true), 30);
+  assert.equal(nextAngle(0, -40, 16, true), -30);
 });

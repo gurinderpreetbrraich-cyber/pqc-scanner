@@ -10,8 +10,8 @@ export async function reportPdf(report: ScanReport, brand: Brand) {
   const supported = new Set(regular.getCharacterSet());
   const safe = (text: string) => Array.from(text.replace(/\s+/g, " "), (c) =>
     supported.has(c.codePointAt(0)!) ? c : "?").join("");
-  const company = brand.name.trim() || "PQC Scanner";
-  const hex = /^#[0-9a-f]{6}$/i.test(brand.color) ? brand.color : "#0f766e";
+  const company = brand.name.trim() || "QNTM";
+  const hex = /^#[0-9a-f]{6}$/i.test(brand.color) ? brand.color : "#002bff";
   const channel = (i: number) => parseInt(hex.slice(i, i + 2), 16) / 255;
   const accent = rgb(channel(1), channel(3), channel(5));
   const ink = rgb(0.07, 0.12, 0.17);
@@ -117,7 +117,7 @@ export async function reportPdf(report: ScanReport, brand: Brand) {
   const pages = doc.getPages();
   pages.forEach((sheet, index) => {
     sheet.drawLine({ start: { x: left, y: 53 }, end: { x: left + width, y: 53 }, color: line });
-    sheet.drawText("PQC Scanner   /   Confidential", { x: left, y: 33, font: regular, size: 9, color: gray });
+    sheet.drawText("QNTM   /   Confidential", { x: left, y: 33, font: regular, size: 9, color: gray });
     sheet.drawText((index + 1) + " / " + pages.length, { x: 505, y: 33, font: bold, size: 9, color: gray });
   });
   return doc.save();
